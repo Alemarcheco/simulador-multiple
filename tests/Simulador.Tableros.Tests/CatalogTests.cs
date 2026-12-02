@@ -88,4 +88,18 @@ public class CatalogTests
             if (a != b) Assert.False(a.Overlaps(b), $"{a.Tag} y {b.Tag}");
         Assert.All(door, d => Assert.True(d.X >= 0 && d.X + d.Width <= doc.Enclosure.Width && d.Y + d.Height <= doc.Enclosure.Height, d.Tag));
     }
+
+    [Fact]
+    public void DosDesignacionesQueSoloSeDiferencianEnElGuionNoRompenLaImportacion()
+    {
+        // En el plano del usuario el OCR leyó «MPU-C1» y «MPUC1»: antes daba «An item with the same key has already been added».
+        var doc = new PanelDocument();
+        doc.Devices.Add(DeviceLibrary.Create("aparato", "MPU-C1"));
+        doc.Devices.Add(DeviceLibrary.Create("aparato", "MPUC1"));
+        doc.Devices.Add(DeviceLibrary.Create("fusible", "F2"));
+        var plan = new PlanText();
+        plan.Pages.Add(Page(1, ("MPU-C1", 100, 100), ("MPUC1", 300, 100), ("F2", 100, 300), ("1606-XLS", 100, 330)));
+        CatalogMatcher.Apply(plan, doc);
+        Assert.Equal("fuente", doc.FindTag("F2")!.Kind);
+    }
 }

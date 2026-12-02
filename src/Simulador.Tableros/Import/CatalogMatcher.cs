@@ -31,7 +31,9 @@ public static class CatalogMatcher
             .SelectMany(i => (i.Keys ?? []).Append(i.Reference).Select(k => (Key: Norm(k), Item: i)))
             .Where(k => k.Key.Length >= 3).ToList();
         var tags = doc.Devices.Where(d => (d.Location != DeviceLocation.Field || BaseKind(d.Tag) is "fusible" or "fuente") && d.Reference.Length == 0)
-            .ToDictionary(d => Norm(d.Tag), d => d);
+            // «MPU-C1» y «MPUC1» se escriben igual sin signos: se queda la primera (no puede romper la importación).
+            .GroupBy(d => Norm(d.Tag)).Where(g => g.Key.Length > 0)
+            .ToDictionary(g => g.Key, g => g.First());
         var votes = new Dictionary<(PanelDevice, CatalogItem), int>();
         var mentioned = new Dictionary<string, (CatalogItem Item, int Count)>();
         foreach (var page in plan.Pages)
