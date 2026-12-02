@@ -250,6 +250,14 @@ internal sealed class PropertiesPanel : ScrollViewer
         arrange.Click += (_, _) => ArrangeRequested?.Invoke();
         _stack.Children.Add(arrange);
 
+        _stack.Children.Add(new TextBlock { Text = "Cableado", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
+        Number("Reserva de cable en cada conexión (mm, 0 = sin)", doc.WireReserve, 0, 500, v => doc.WireReserve = v, 10);
+        _stack.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7,
+            Text = "Lazo junto a cada borne: el hilo pasa un poco más allá y regresa. Se dibuja en 3D y se suma al largo de cada hilo.",
+        });
+
         _stack.Children.Add(new TextBlock { Text = "Temperatura", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
         Number("Temperatura ambiente (°C)", e.AmbientC, -20, 60, v => e.AmbientC = v);
         Number("Máxima dentro (°C)", e.MaxInsideC, 20, 70, v => e.MaxInsideC = v);

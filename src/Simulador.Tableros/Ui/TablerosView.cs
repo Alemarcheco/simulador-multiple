@@ -275,7 +275,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _props.Show(_doc, _tabs.SelectedIndex == 1 ? _door.Selected : _plate.Selected);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
-        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas (incluye 60 mm por punta).");
+        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (el lazo junto al borne; se cambia en las propiedades del armario).");
         _terminalTab.Content = new ScrollViewer
         {
             Content = new StackPanel

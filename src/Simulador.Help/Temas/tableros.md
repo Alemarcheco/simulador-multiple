@@ -61,10 +61,11 @@ El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la
 
 ## Cableado y bornes
 <!-- contexto: Cableado -->
-<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, color, longitud, regleta, borne, cable de campo, manguera -->
+<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->
 - **Cableado**: cada hilo de borne a borne (`KM1:2 → F2:1`), con el **número de su potencial**, la sección, el color y el largo. Los hilos de un mismo potencial se encadenan del más alto al más cercano, para que ningún borne reciba más de dos.
 - Colores: potencia negro, neutro azul claro, mando en alterna rojo, mando en continua azul oscuro, tierra verde-amarillo. La sección de potencia sale de la corriente de la protección; el mando, 1 mm² (0,75 mm² en continua).
-- El largo va por las canaletas por el camino más corto, más 60 mm por punta.
+- El largo va por las canaletas por el camino más corto, más 60 mm por punta para pelar y peinar, más la **reserva de cable** de cada conexión.
+- **Reserva de cable**: junto a cada borne el hilo deja un lazo (pasa un poco más allá y regresa), para poder rehacer la punta o cambiar el aparato sin tender otro hilo. Se ve en la **Vista 3D** y se suma al largo; la columna «De ella, reserva» de la lista de cableado dice cuánto es. Se cambia en las propiedades del armario (sin nada seleccionado), apartado **Cableado**: 80 mm por punta de serie, 0 la quita.
 - **Bornes y cables**: el plano de cada regleta (qué hilo llega por dentro y qué cable sale por fuera) y la lista de **cables de campo** (por ejemplo `4G2,5` para un motor).
 
 Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo › Exportar listas (CSV)** están todas.
