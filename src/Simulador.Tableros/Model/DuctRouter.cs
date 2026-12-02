@@ -25,24 +25,73 @@ public static class DuctRouter
     public const double DoorLoop = 300;
 
     /// <summary>
-    /// Lazo de reserva junto a un borne, en el plano que forman la dirección hacia la canaleta y la normal a la placa:
-    /// el hilo sale del borne, se adelanta un poco, da la vuelta hacia fuera y regresa para seguir a la canaleta.
-    /// Devuelve puntos (avance hacia la canaleta, separación de la placa) en mm, desde el borne (0, 0) hasta
-    /// (<paramref name="advance"/>, 0). La curva mide la reserva más el avance.
+    /// Recorrido para dibujar (2D y 3D) con la reserva de cable de cada punta metida en la canaleta: el hilo sale del
+    /// borne, entra en la canaleta, sigue un poco en sentido contrario a su camino, da la vuelta en U y regresa para
+    /// seguir por la canaleta. Cada U mide la reserva (<see cref="PanelDocument.WireReserve"/>), que ya va sumada al
+    /// largo del hilo. Las puntas que no son bornes de la placa (puerta, paso a la otra cara) o que no entran en una
+    /// canaleta se dejan como están.
     /// </summary>
-    public static List<(double Along, double Out)> ReserveLoop(double reserve, double advance, int samples = 32)
+    public static List<(double X, double Y)> WithReserve(PanelDocument doc, IReadOnlyList<(double X, double Y)> points, bool rear)
     {
-        var pts = new List<(double, double)>();
-        if (reserve <= 0) return [(0, 0), (advance, 0)];
-        // Bucle de radio r: lo que añade al avance en línea recta es casi su circunferencia (2πr).
-        var r = reserve / (2 * Math.PI);
-        for (var i = 0; i <= samples; i++)
+        var pts = points.ToList();
+        if (doc.WireReserve <= 0 || pts.Count < 3) return pts;
+        var ducts = doc.DuctsOf(rear).ToList();
+        if (ducts.Count == 0) return pts;
+        if (IsTerminal(doc, pts[0], rear)) pts = ReserveU(pts, ducts, doc.WireReserve);
+        if (IsTerminal(doc, pts[^1], rear))
         {
-            var s = (double)i / samples;
-            var a = 2 * Math.PI * s;
-            pts.Add((advance * s + r * Math.Sin(a), r * (1 - Math.Cos(a))));
+            pts.Reverse();
+            pts = ReserveU(pts, ducts, doc.WireReserve);
+            pts.Reverse();
         }
         return pts;
+    }
+
+    /// <summary>¿Es este punto un borne de un aparato de la placa (arriba o abajo del aparato)?</summary>
+    public static bool IsTerminal(PanelDocument doc, (double X, double Y) p, bool rear) =>
+        doc.PlateOf(rear).Any(d => p.X >= d.X - 0.5 && p.X <= d.X + d.Width + 0.5 && (Math.Abs(p.Y - d.Y) < 0.5 || Math.Abs(p.Y - d.Y - d.Height) < 0.5));
+
+    /// <summary>Mete la U de reserva en la primera entrada a canaleta (pts[0] = borne, pts[1] = entrada).</summary>
+    private static List<(double X, double Y)> ReserveU(List<(double X, double Y)> pts, List<Duct> ducts, double reserve)
+    {
+        var t = pts[0];
+        var e = pts[1];
+        var n = pts[2];
+        var duct = ducts.FirstOrDefault(k => e.X >= k.X - 0.5 && e.X <= k.X + k.W + 0.5 && e.Y >= k.Y - 0.5 && e.Y <= k.Y + k.H + 0.5);
+        if (duct is null) return pts;
+        // d: sentido en que sigue el hilo por la canaleta; p: hacia el lado del borne.
+        var (dx, dy) = Unit(n.X - e.X, n.Y - e.Y);
+        if (dx == 0 && dy == 0) return pts;
+        var (px, py) = Unit(t.X - e.X, t.Y - e.Y);
+        if (Math.Abs(px * dx + py * dy) > 0.5) (px, py) = (-dy, dx); // el borne no está al costado: cualquier lado
+        var g = Math.Min(6, duct.Width / 4);
+        // La U va hacia atrás (contra el camino) lo que haga falta para medir la reserva, sin salirse de la canaleta.
+        var room = duct.Vertical
+            ? (dy > 0 ? e.Y - duct.Y : duct.Y + duct.Length - e.Y)
+            : (dx > 0 ? e.X - duct.X : duct.X + duct.Length - e.X);
+        var h = Math.Clamp((reserve - Math.PI * g) / 2, 0, Math.Max(0, room - g - 2));
+        var r = new List<(double X, double Y)> { t, (e.X + px * g, e.Y + py * g) };
+        if (h > 0) r.Add((e.X + px * g - dx * h, e.Y + py * g - dy * h));
+        const int samples = 10;
+        for (var i = 1; i < samples; i++)
+        {
+            var a = Math.PI * i / samples;
+            r.Add((e.X - dx * h + (px * Math.Cos(a) - dx * Math.Sin(a)) * g, e.Y - dy * h + (py * Math.Cos(a) - dy * Math.Sin(a)) * g));
+        }
+        r.Add((e.X - px * g - dx * h, e.Y - py * g - dy * h));
+        // De vuelta al eje de la canaleta poco después de la entrada.
+        var seg = Math.Sqrt((n.X - e.X) * (n.X - e.X) + (n.Y - e.Y) * (n.Y - e.Y));
+        var back = Math.Min(2 * g, seg / 2);
+        r.Add((e.X - px * g + dx * back * 0.5, e.Y - py * g + dy * back * 0.5));
+        r.Add((e.X + dx * back, e.Y + dy * back));
+        r.AddRange(pts.Skip(2));
+        return r;
+    }
+
+    private static (double X, double Y) Unit(double x, double y)
+    {
+        var l = Math.Sqrt(x * x + y * y);
+        return l < 1e-9 ? (0, 0) : (x / l, y / l);
     }
 
     /// <summary>Rehace <see cref="PanelDocument.Wires"/> desde el esquema guardado y calcula longitudes.</summary>

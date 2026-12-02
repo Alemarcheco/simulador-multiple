@@ -75,22 +75,33 @@ public class PanelTests
             Assert.Equal(200, doc.Wires[i].Reserve);
             Assert.Equal(sin[i] + 200, doc.Wires[i].Length, 0);
         }
-        // El lazo dibujado mide lo mismo que la reserva que se suma (más lo que avanza).
-        var loop = DuctRouter.ReserveLoop(100, 15);
-        var len = 0.0;
-        for (var i = 0; i + 1 < loop.Count; i++) len += Math.Sqrt(Math.Pow(loop[i + 1].Along - loop[i].Along, 2) + Math.Pow(loop[i + 1].Out - loop[i].Out, 2));
-        Assert.InRange(len, 100, 130);
-        Assert.Equal((15, 0), (Math.Round(loop[^1].Along, 6), Math.Round(loop[^1].Out, 6)));
-        Assert.True(loop.Max(p => p.Out) > 25, "el lazo sale hacia fuera de la placa");
+        // La reserva se dibuja como una U dentro de la canaleta, que mide más o menos lo mismo.
+        var withU = routes.Select(r => (Route: r, Pts: DuctRouter.WithReserve(doc, r.Points, false))).Where(x => x.Pts.Count > x.Route.Points.Count).ToList();
+        Assert.NotEmpty(withU);
+        foreach (var (route, pts) in withU)
+        {
+            var extra = PathLength(pts) - PathLength(route.Points);
+            Assert.InRange(extra, 1, 2 * 100 + 30);
+            // Todo lo añadido (menos el borne) cae dentro de alguna canaleta.
+            foreach (var p in pts.Except(route.Points).Where(p => !DuctRouter.IsTerminal(doc, p, false)))
+                Assert.Contains(doc.DuctsOf(false), k => p.X >= k.X - 0.5 && p.X <= k.X + k.W + 0.5 && p.Y >= k.Y - 0.5 && p.Y <= k.Y + k.H + 0.5);
+        }
         // Y en 3D hay más trazos que sin reserva.
         var con = Rendering.PanelScene.Build(doc, routes, new()).Lines.Count;
         doc.WireReserve = 0;
         var sinLazo = Rendering.PanelScene.Build(doc, DuctRouter.Route(doc), new()).Lines.Count;
-        Assert.True(con > sinLazo + doc.Wires.Count * 20);
+        Assert.True(con > sinLazo + doc.Wires.Count * 5);
         // Los archivos viejos (sin el dato) se abren con la reserva de serie.
         var node = System.Text.Json.Nodes.JsonNode.Parse(doc.ToJson())!.AsObject();
         Assert.True(node.Remove("wireReserve"));
         Assert.Equal(PanelDocument.DefaultWireReserve, PanelDocument.FromJson(node.ToJsonString()).WireReserve);
+    }
+
+    private static double PathLength(IReadOnlyList<(double X, double Y)> pts)
+    {
+        var len = 0.0;
+        for (var i = 0; i + 1 < pts.Count; i++) len += Math.Sqrt(Math.Pow(pts[i + 1].X - pts[i].X, 2) + Math.Pow(pts[i + 1].Y - pts[i].Y, 2));
+        return len;
     }
 
     public static TheoryData<string> ExampleNames()

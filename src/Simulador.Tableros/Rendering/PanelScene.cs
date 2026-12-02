@@ -5,7 +5,7 @@ using Simulador.Tableros.Model;
 namespace Simulador.Tableros.Rendering;
 
 /// <summary>Qué mostrar en la vista 3D.</summary>
-public sealed record PanelSceneOptions(double DoorAngleDeg = 110, bool ShowEnclosure = true, bool ShowWires = true, bool ShowDoor = true);
+public sealed record PanelSceneOptions(double DoorAngleDeg = 110, bool ShowEnclosure = true, bool ShowWires = true, bool ShowDoor = true, bool ShowDuctCovers = true);
 
 /// <summary>
 /// Modelo 3D sencillo del tablero, en metros con Z hacia arriba: el frente de la envolvente está en Y = 0 mirando
@@ -101,7 +101,7 @@ public sealed class PanelScene
             Box(Vector3.Min(a, b), Vector3.Max(a, b), RailColor);
         }
         var ducts = doc.DuctsOf(rear).ToList();
-        foreach (var k in ducts) DuctModel3D(k, P);
+        foreach (var k in ducts) DuctModel3D(k, P, o.ShowDuctCovers);
 
         foreach (var d in doc.PlateOf(rear)) PlateDevice(d, P);
 
@@ -111,22 +111,11 @@ public sealed class PanelScene
             var ductDepth = ducts.Count > 0 ? ducts.Average(k => k.Depth) / 1000 * 0.5 : 0.03;
             foreach (var r in routes)
             {
-                var points = r.PointsOn(rear);
+                // Con la reserva de cable de cada punta hecha una U dentro de la canaleta.
+                var points = DuctRouter.WithReserve(doc, r.PointsOn(rear), rear);
                 if (points.Count < 2) continue;
                 var color = WireColor(r.Wire.Color);
                 var pts = points.Select((p, i) => P(p.X, p.Y, i == 0 || i == points.Count - 1 ? TerminalDepth(doc, p, rear) : ductDepth)).ToList();
-                // Reserva de cable: un lazo junto a cada borne (el hilo se adelanta, da la vuelta y regresa).
-                if (doc.WireReserve > 0)
-                {
-                    if (IsTerminal(doc, points[0], rear))
-                        pts = [.. ReserveLoop(doc, points[0], points[1], TerminalDepth(doc, points[0], rear), P), .. pts.Skip(1)];
-                    if (IsTerminal(doc, points[^1], rear))
-                    {
-                        var loop = ReserveLoop(doc, points[^1], points[^2], TerminalDepth(doc, points[^1], rear), P);
-                        loop.Reverse();
-                        pts = [.. pts.Take(pts.Count - 1), .. loop];
-                    }
-                }
                 for (var i = 0; i + 1 < pts.Count; i++) Lines.Add((pts[i], pts[i + 1], color, 1.6f));
             }
         }
@@ -305,27 +294,6 @@ public sealed class PanelScene
         BoxIn(f, W - fw, W - fw + s, v0 - ret, v0, fw, H - fw, col);
         BoxIn(f, fw, W - fw, v0 - ret, v0, fw - s, fw, col);
         BoxIn(f, fw, W - fw, v0 - ret, v0, H - fw, H - fw + s, col);
-    }
-
-    /// <summary>¿Es este punto un borne de un aparato de la placa (y no el paso a la otra cara)?</summary>
-    private static bool IsTerminal(PanelDocument doc, (double X, double Y) p, bool rear) =>
-        doc.PlateOf(rear).Any(d => p.X >= d.X - 0.5 && p.X <= d.X + d.Width + 0.5 && (Math.Abs(p.Y - d.Y) < 0.5 || Math.Abs(p.Y - d.Y - d.Height) < 0.5));
-
-    /// <summary>
-    /// Puntos 3D del lazo de reserva que sale del borne <paramref name="t"/> hacia <paramref name="next"/>: avanza por
-    /// el primer tramo y se curva hacia fuera de la placa (hacia la puerta) antes de volver a su camino.
-    /// </summary>
-    private static List<Vector3> ReserveLoop(PanelDocument doc, (double X, double Y) t, (double X, double Y) next, double depth, Func<double, double, double, Vector3> P)
-    {
-        double dx = next.X - t.X, dy = next.Y - t.Y;
-        var len = Math.Sqrt(dx * dx + dy * dy);
-        if (len < 1e-6) return [P(t.X, t.Y, depth)];
-        double ux = dx / len, uy = dy / len;
-        var r = doc.WireReserve / (2 * Math.PI);
-        var advance = Math.Min(r, len / 2);
-        return DuctRouter.ReserveLoop(doc.WireReserve, advance)
-            .Select(q => P(t.X + ux * q.Along, t.Y + uy * q.Along, depth + q.Out / 1000))
-            .ToList();
     }
 
     private static double TerminalDepth(PanelDocument doc, (double X, double Y) p, bool rear)
@@ -567,7 +535,7 @@ public sealed class PanelScene
     /// Canaleta o bandeja con su forma: fondo, paredes con las ranuras entre dedos (oscuras), tapa; la bandeja
     /// perforada sin tapa y con agujeros; la de rejilla, de varillas.
     /// </summary>
-    private void DuctModel3D(Duct k, Func<double, double, double, Vector3> P)
+    private void DuctModel3D(Duct k, Func<double, double, double, Vector3> P, bool cover = true)
     {
         double L = k.Length, Wd = k.Width, dd = k.Depth / 1000;
         var color = k.Color ?? DuctColor;
@@ -629,7 +597,8 @@ public sealed class PanelScene
                 B(0, L, 1, Wd - 1, 0, 0.002, color);
                 B(0, L, 0, 2, 0, dd, color);
                 B(0, L, Wd - 2, Wd, 0, dd, color);
-                B(0, L, -0.5, Wd + 0.5, dd, dd + 0.002, Lighter(color));
+                // Sin tapa se ven los hilos por dentro (y la reserva de cable en U).
+                if (cover) B(0, L, -0.5, Wd + 0.5, dd, dd + 0.002, Lighter(color));
                 if (k.Style == DuctStyle.Cerrada) break;
                 var fine = k.Style == DuctStyle.RanuradaFina;
                 var gap = model?.SlotGap > 0 ? model.SlotGap : fine ? 4.8 : 6;
