@@ -9,3 +9,4 @@ publish/
 
 # Binarios nativos compilados (OpenCASCADE y envoltorio)
 native/bin/
+__pycache__/
