@@ -141,6 +141,19 @@ Además de los aparatos genéricos hay librerías de **ABB**, **Allen-Bradley**,
 - **Al importar un plano**: si la lista de materiales trae la referencia, se usa. Si el plano no la trae, el programa busca el texto que hay junto a cada designación: «1606-XLS» al lado de F2 la convierte en una fuente Allen-Bradley, y «PROTECH» junto a TPS-A, TPS-B y TPS-C los convierte en los tres módulos de un Woodward ProTech-TPS en la puerta. Si el plano nombra un controlador sin designación propia (por ejemplo «CONTROLADOR PRIMARIO 505D»), lo añade en la puerta. El informe de Comprobaciones dice qué aparatos asoció.
 - **Woodward**: control 505 de turbinas de vapor (356×279×102 mm, montaje en panel, o en caja NEMA 4 de 508×508×193 mm), protección de sobrevelocidad ProTech-TPS (445 de ancho × 330 de alto × 159 mm, en una puerta de 610 mm), easYgen-3200 y easYgen-3000XT (282×216×96 mm, hueco 249×183 mm), Flex500, Vertex y los nodos de E/S RTCnet y LinkNet HT. Todos se ven en 3D con su frente (pantalla, teclado, tecla de paro y LEDs) y, por detrás de la puerta, la caja con sus bornes enchufables. Si el plano pone TPS-A, TPS-B y TPS-C, cada módulo muestra su parte del frente del ProTech-TPS.
 
+## Panel de la librería (a la izquierda)
+
+A la izquierda está siempre la **librería** completa, también en la Vista 3D: aparatos genéricos, aparatos de fabricante (los de serie, los .edz, los STEP y las piezas escaneadas) y cajas y armarios. El botón **📚 Librería** de la barra lo muestra u oculta.
+
+- **Buscar**: escribe trozos de la marca, la referencia o lo que es («contactor», «LC1D», «Rittal 800»). No importan mayúsculas, acentos ni guiones.
+- **Filtro**: todo, solo genéricos, solo de fabricante, solo armarios, o una marca.
+- Abajo se ve el modelo en 3D con sus medidas y de dónde salen.
+- **Poner en el tablero**: doble clic o el botón ➕. Va al primer hueco libre del carril (o de la puerta), en la cara que estás viendo.
+- **Arrastrar**: suelta el aparato en la placa o en la puerta y se queda donde lo sueltes, ajustado al carril. Soltado en la Vista 3D, va al primer hueco libre.
+- **Armarios**: «Usar este armario» (o arrastrarlo) cambia la caja; los aparatos no se mueven, pulsa «⚙ Distribuir» si quieres recolocarlos.
+- Con un aparato seleccionado aparece **«Cambiar … por este»**: lo cambia por el modelo de fabricante elegido, con la misma designación, bornes, cables y sitio.
+- **Importar .edz o STEP…** añade modelos a la lista.
+
 ## Cambiar un aparato por el que se usó de verdad
 
 Con el tablero ya hecho puedes cambiar cualquier aparato por el modelo real que se montó:
