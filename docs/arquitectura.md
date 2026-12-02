@@ -30,7 +30,7 @@ Por eso `IModule.CreateRootView` devuelve `object`; en la práctica debe ser un 
 - Colores reutilizables desde código con `FindResource`: `SimAccentBrush`, `SimAccentSoftBrush`, `SimWindowBrush`,
   `SimSurfaceBrush`, `SimLineBrush`, `SimInkBrush`, `SimMutedBrush`.
 - Los lienzos de dibujo (esquemas, planos) siguen siendo "papel" blanco; las vistas 3D y la PCB, fondo oscuro.
-- **Barra de menús** (Archivo, Editar, Ver, Herramientas, Ayuda) arriba del todo: lo poco usado (Nuevo, Abrir, Guardar,
+- **Barra de menús** (Archivo, Editar, Ver, Herramientas, Ayuda) justo debajo de la fila de pestañas: lo poco usado (Nuevo, Abrir, Guardar,
   Ejemplos, Plantillas, Importar/Exportar, Deshacer/Rehacer, encuadres) va ahí, no en la barra de herramientas.
   Una vista lo aporta implementando `Simulador.Core.Modules.IMenuSource` (lista de `MenuCommand`); la ventana sólo
   pregunta a las vistas que estén a la vista, así que cada sub-pestaña (Esquemático, PCB, Ladder…) tiene sus órdenes.
