@@ -89,4 +89,31 @@ public class EdzTests
         var generic = PanelScene.Build(doc, null, options).Triangles.Count;
         Assert.Equal(item.Mesh!.Triangles.Count, withMesh - (generic - 12 * 2));
     }
+
+    [Fact]
+    public void CadaModuloDelProTechDibujaSuTrozoDelFrente()
+    {
+        LibraryStore.LoadFolder(Bundled);
+        var item = ManufacturerCatalog.Find("Woodward ProTech-TPS")!;
+        Assert.NotNull(item.Mesh);
+        var w = item.Width / 3;
+        var total = 0;
+        foreach (var tag in new[] { "TPS-A", "TPS-B", "TPS-C" })
+        {
+            var d = DeviceLibrary.Create("controlador", tag);
+            ManufacturerCatalog.Apply(d, item);
+            d.Width = Math.Round(w, 1);
+            var (mesh, sx) = PanelScene.MeshFor(d, item, item.Mesh!);
+            Assert.Equal(1, sx);
+            // El trozo cabe en el ancho del módulo y conserva el alto del equipo entero.
+            Assert.True(mesh.Min.X >= -0.01f && mesh.Max.X <= w + 0.01, $"{tag}: {mesh.Min.X}..{mesh.Max.X}");
+            Assert.True(mesh.Size.Z >= item.Height * 0.9, $"{tag}: alto {mesh.Size.Z}");
+            total += mesh.Triangles.Count;
+        }
+        Assert.True(total >= item.Mesh!.Triangles.Count);
+        // Un aparato con el ancho entero usa el modelo completo, escalado si hace falta.
+        var whole = DeviceLibrary.Create("controlador", "TPS");
+        ManufacturerCatalog.Apply(whole, item);
+        Assert.Same(item.Mesh, PanelScene.MeshFor(whole, item, item.Mesh!).Mesh);
+    }
 }

@@ -55,12 +55,12 @@ public class CatalogTests
         var f2 = doc.FindTag("F2")!;
         Assert.Equal("fuente", f2.Kind);
         Assert.Equal(60, f2.Width);
-        // Los tres módulos del ProTech-TPS van en la puerta y se reparten su frente de 330 mm.
+        // Los tres módulos del ProTech-TPS van en la puerta y se reparten su frente de 445 mm (es más ancho que alto, según la foto de la especificación 03371).
         foreach (var t in new[] { "TPS-A", "TPS-B", "TPS-C" })
         {
             var d = doc.FindTag(t)!;
             Assert.Equal(DeviceLocation.Door, d.Location);
-            Assert.Equal(110, d.Width);
+            Assert.Equal(148.3, d.Width, 1);
             Assert.Contains("ProTech", d.Description);
         }
         // La alarma que se dibuja junto al 505D no es el 505D: el controlador se añade aparte con su medida.
