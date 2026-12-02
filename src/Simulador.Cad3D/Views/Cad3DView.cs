@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -68,6 +69,21 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
 
         _viewport.RendererChanged += name => { _ = RebuildAsync(); };
         LoadDocument(Examples.ElectronicsBox(_kernel is IExactKernel), null);
+
+        // Arrastrar archivos (o carpetas) desde el Explorador de Windows a la ventana los abre.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+        });
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            var paths = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
+            if (paths.Count == 0) return;
+            e.Handled = true;
+            try { await OpenPathsAsync(paths, newDocument: false); }
+            catch (Exception ex) { _host.SetStatus($"Diseño 3D: {ex.Message}"); }
+        });
     }
 
     // ---------- Construcción de la interfaz ----------

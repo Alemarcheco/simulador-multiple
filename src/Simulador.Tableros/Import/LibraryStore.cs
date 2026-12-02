@@ -131,7 +131,7 @@ public static class LibraryStore
         {
             try
             {
-                var r = EdzImporter.Read(path);
+                var r = Simulador.Core.Model3D.EplanMacro3D.IsMacro(path) ? EdzImporter.ReadMacro(path) : EdzImporter.Read(path);
                 notes.AddRange(r.Notes);
                 if (r.Items.Count == 0) continue;
                 items.AddRange(r.Items);
@@ -140,7 +140,8 @@ public static class LibraryStore
                 if (string.Equals(Path.GetFullPath(dest), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) continue;
                 // Los paquetes de EPLAN Data Portal (7z) pueden pesar cientos de MB y traer miles de macros: se guarda
                 // solo lo que usa el simulador (fichas y mallas ya giradas), para que la librería cargue rápido.
-                if (EdzImporter.IsSevenZip(path)) EdzImporter.WriteCompact(r.Items, dest, Path.GetFileName(path));
+                if (Simulador.Core.Model3D.EplanMacro3D.IsMacro(path)) dest = Path.ChangeExtension(dest, ".edz");
+                if (Simulador.Core.Model3D.EplanMacro3D.IsMacro(path) || EdzImporter.IsSevenZip(path)) EdzImporter.WriteCompact(r.Items, dest, Path.GetFileName(path));
                 else File.Copy(path, dest, overwrite: true);
             }
             catch (Exception ex) { notes.Add($"{Path.GetFileName(path)}: {ex.Message}"); }

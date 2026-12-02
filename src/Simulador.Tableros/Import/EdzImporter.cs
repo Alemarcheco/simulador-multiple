@@ -88,17 +88,16 @@ public static class EdzImporter
         var macros = new Dictionary<string, EplanMacro3D.Model>(StringComparer.OrdinalIgnoreCase);
         var hadMacros = false;
         using var archive = ArchiveFactory.OpenArchive(stream);
-        using var reader = archive.ExtractAllEntries();
-        while (reader.MoveToNextEntry())
+        foreach (var (key, open) in Entries(archive))
         {
-            var e = reader.Entry;
-            if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
-            var key = Normalize(e.Key);
             if (!Wanted.Any(x => key.EndsWith(x, StringComparison.OrdinalIgnoreCase))) continue;
-            using var s = reader.OpenEntryStream();
-            using var ms = new MemoryStream();
-            s.CopyTo(ms);
-            var data = ms.ToArray();
+            byte[] data;
+            using (var s = open())
+            using (var ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                data = ms.ToArray();
+            }
             if (EplanMacro3D.IsMacro(key))
             {
                 hadMacros = true;
@@ -112,6 +111,46 @@ public static class EdzImporter
             files[key] = data;
         }
         return (files, macros, hadMacros);
+    }
+
+    /// <summary>Una macro de EPLAN suelta (.ema): si trae modelo 3D, una ficha con la medida de la malla.</summary>
+    public static Result ReadMacro(string path)
+    {
+        var name = Path.GetFileName(path);
+        var m = EplanMacro3D.Read(File.ReadAllBytes(path));
+        if (m is null || MacroMesh(m, 0, 0, 0, false) is not { } mesh)
+            return new([], [$"{name}: esta macro de EPLAN solo trae el símbolo del esquema, sin modelo 3D."]);
+        var reference = Path.GetFileNameWithoutExtension(path);
+        var (w, h, d) = StepImporter.Size(mesh, false);
+        var kind = GuessKind(reference + " " + m.Name);
+        var model = DeviceLibrary.Get(kind);
+        var brand = StepImporter.GuessBrand(reference) is { Length: > 0 } b ? b : "Mis piezas";
+        return new([new CatalogItem(brand, reference, kind, model.Name, w, h, d, model.HeatW, DeviceLocation.Plate, model.OnRail, true,
+            $"Macro 3D de EPLAN {name}") { Mesh = mesh }], []);
+    }
+
+    /// <summary>
+    /// Archivos del paquete en orden. Los 7z de EPLAN se leen de principio a fin (en un 7z «sólido» abrir cada
+    /// archivo por separado lo descomprime todo otra vez); los ZIP, uno a uno.
+    /// </summary>
+    private static IEnumerable<(string Key, Func<Stream> Open)> Entries(IArchive archive)
+    {
+        if (archive.Type == SharpCompress.Common.ArchiveType.SevenZip || archive.IsSolid)
+        {
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry())
+            {
+                var e = reader.Entry;
+                if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
+                yield return (Normalize(e.Key), reader.OpenEntryStream);
+            }
+            yield break;
+        }
+        foreach (var e in archive.Entries)
+        {
+            if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
+            yield return (Normalize(e.Key), e.OpenEntryStream);
+        }
     }
 
     /// <summary>¿Es un archivo 7z (como los .edz de EPLAN Data Portal)?</summary>

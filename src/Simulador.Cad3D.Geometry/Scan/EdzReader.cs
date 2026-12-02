@@ -62,21 +62,35 @@ public static class EdzReader
         catch (Exception ex) { throw new InvalidDataException($"{Path.GetFileName(path)} no es un paquete .edz válido ({ex.Message})", ex); }
         var eplan = archive.Type == SharpCompress.Common.ArchiveType.SevenZip;
         using (archive)
-        using (var reader = archive.ExtractAllEntries())
-            while (reader.MoveToNextEntry())
+        {
+            void Take(string name, Func<Stream> open)
             {
-                var e = reader.Entry;
-                if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
-                var name = Normalize(e.Key);
-                if (eplan && SkipInEplan.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase))) continue;
-                using var s = reader.OpenEntryStream();
+                if (eplan && SkipInEplan.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase))) return;
+                using var s = open();
                 using var ms = new MemoryStream();
                 s.CopyTo(ms);
                 var data = ms.ToArray();
                 // De las macros solo interesan las que traen 3D (los paquetes grandes traen miles de símbolos 2D).
-                if (EplanMacro3D.IsMacro(name) && !EplanMacro3D.HasMesh(data)) { files[name] = []; continue; }
-                files[name] = data;
+                files[name] = EplanMacro3D.IsMacro(name) && !EplanMacro3D.HasMesh(data) ? [] : data;
             }
+            if (eplan || archive.IsSolid)
+            {
+                // En un 7z «sólido» se lee de principio a fin: abrir cada archivo aparte lo descomprimiría todo otra vez.
+                using var reader = archive.ExtractAllEntries();
+                while (reader.MoveToNextEntry())
+                {
+                    var e = reader.Entry;
+                    if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
+                    Take(Normalize(e.Key), reader.OpenEntryStream);
+                }
+            }
+            else
+                foreach (var e in archive.Entries)
+                {
+                    if (e.IsDirectory || e.Key is null || e.Size > MaxEntry) continue;
+                    Take(Normalize(e.Key), e.OpenEntryStream);
+                }
+        }
         lock (CacheGate) _lastUnpack = (key, files);
         return files;
     }
