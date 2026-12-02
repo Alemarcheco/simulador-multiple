@@ -61,6 +61,38 @@ public class PanelTests
         Assert.All(doc.OnPlate, d => Assert.True(d.X >= 0 && d.X + d.Width <= doc.Enclosure.PlateWidth, d.Tag));
     }
 
+    [Fact]
+    public void CadaConexionLlevaSuReservaDeCable()
+    {
+        var doc = PanelBuilder.Examples.First().Create();
+        doc.WireReserve = 0;
+        DuctRouter.Route(doc);
+        var sin = doc.Wires.Select(w => w.Length).ToList();
+        doc.WireReserve = 100;
+        var routes = DuctRouter.Route(doc);
+        for (var i = 0; i < sin.Count; i++)
+        {
+            Assert.Equal(200, doc.Wires[i].Reserve);
+            Assert.Equal(sin[i] + 200, doc.Wires[i].Length, 0);
+        }
+        // El lazo dibujado mide lo mismo que la reserva que se suma (más lo que avanza).
+        var loop = DuctRouter.ReserveLoop(100, 15);
+        var len = 0.0;
+        for (var i = 0; i + 1 < loop.Count; i++) len += Math.Sqrt(Math.Pow(loop[i + 1].Along - loop[i].Along, 2) + Math.Pow(loop[i + 1].Out - loop[i].Out, 2));
+        Assert.InRange(len, 100, 130);
+        Assert.Equal((15, 0), (Math.Round(loop[^1].Along, 6), Math.Round(loop[^1].Out, 6)));
+        Assert.True(loop.Max(p => p.Out) > 25, "el lazo sale hacia fuera de la placa");
+        // Y en 3D hay más trazos que sin reserva.
+        var con = Rendering.PanelScene.Build(doc, routes, new()).Lines.Count;
+        doc.WireReserve = 0;
+        var sinLazo = Rendering.PanelScene.Build(doc, DuctRouter.Route(doc), new()).Lines.Count;
+        Assert.True(con > sinLazo + doc.Wires.Count * 20);
+        // Los archivos viejos (sin el dato) se abren con la reserva de serie.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(doc.ToJson())!.AsObject();
+        Assert.True(node.Remove("wireReserve"));
+        Assert.Equal(PanelDocument.DefaultWireReserve, PanelDocument.FromJson(node.ToJsonString()).WireReserve);
+    }
+
     public static TheoryData<string> ExampleNames()
     {
         var data = new TheoryData<string>();
