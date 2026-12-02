@@ -35,6 +35,42 @@ public sealed class PanelScene
         return s;
     }
 
+    /// <summary>
+    /// Un aparato solo, dibujado exactamente como en el tablero (mismo modelo 3D o las mismas piezas: cabeza y
+    /// collarín de un piloto, maneta de un magnetotérmico…), para las vistas previas de la librería. Mismos ejes que el
+    /// tablero: X ancho, el frente mirando hacia −Y, Z arriba; en metros, con el aparato desde el origen.
+    /// </summary>
+    public static PanelScene Device(PanelDevice device)
+    {
+        var s = new PanelScene();
+        // Una copia en (0, 0) para no tocar el aparato de nadie.
+        var d = PanelDocument.FromJson(new PanelDocument { Devices = { device } }.ToJson()).Devices[0];
+        (d.X, d.Y) = (0, 0);
+        var h = d.Height / 1000;
+        if (d.Location == DeviceLocation.Plate || d.Location == DeviceLocation.Field)
+            s.PlateDevice(d, (x, y, depth) => new Vector3((float)(x / 1000), (float)-depth, (float)(h - y / 1000)));
+        else
+            // Puerta y caras de la envolvente: la cara exterior de la chapa en Y = −20 mm, como la puerta cerrada.
+            s.DoorDevice(new Basis(Vector3.Zero, Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ), d, h);
+        s.Labels.Clear();
+        s.Seal();
+        return s;
+    }
+
+    /// <summary>Encuadre: la caja que envuelve todos los triángulos.</summary>
+    private void Seal()
+    {
+        if (Triangles.Count == 0) return;
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        foreach (var t in Triangles)
+        {
+            min = Vector3.Min(min, Vector3.Min(t.A, Vector3.Min(t.B, t.C)));
+            max = Vector3.Max(max, Vector3.Max(t.A, Vector3.Max(t.B, t.C)));
+        }
+        (Min, Max) = (min, max);
+    }
+
     /// <summary>Color de la chapa: el del modelo de catálogo (RAL 7035, ANSI 61…) o el gris de serie.</summary>
     private uint EnclosureColor = DefaultEnclosureColor;
 

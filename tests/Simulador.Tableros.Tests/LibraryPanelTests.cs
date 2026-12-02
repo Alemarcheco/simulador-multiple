@@ -55,3 +55,32 @@ public class LibraryPanelTests
         Assert.Throws<ArgumentException>(() => LibraryIndex.AddDevice(doc, LibraryIndex.Search(null, LibraryFilter.Enclosures)[0], false));
     }
 }
+
+public class LibraryPreviewTests
+{
+    [Fact]
+    public void LaVistaPreviaDibujaElAparatoIgualQueElTablero()
+    {
+        // Un piloto: en el tablero es redondo (collarín y cabeza), no una caja de 12 triángulos.
+        var piloto = DeviceLibrary.Create("piloto", "H1");
+        var solo = Simulador.Tableros.Rendering.PanelScene.Device(piloto);
+        Assert.True(solo.Triangles.Count > 12);
+        Assert.Contains(solo.Triangles, t => t.Color == Simulador.Tableros.Rendering.PanelScene.PilotColor(piloto.Description));
+        Assert.True(solo.Max.X > solo.Min.X && solo.Max.Z > solo.Min.Z);
+
+        // Los mismos triángulos que ese aparato aporta a la escena completa del tablero.
+        var doc = new PanelDocument();
+        var vacio = Simulador.Tableros.Rendering.PanelScene.Build(doc, null, new(ShowWires: false)).Triangles.Count;
+        doc.Devices.Add(piloto);
+        var lleno = Simulador.Tableros.Rendering.PanelScene.Build(doc, null, new(ShowWires: false)).Triangles.Count;
+        Assert.Equal(lleno - vacio, solo.Triangles.Count);
+        // No toca el aparato original.
+        piloto.X = 123;
+        Simulador.Tableros.Rendering.PanelScene.Device(piloto);
+        Assert.Equal(123, piloto.X);
+
+        // Todos los genéricos tienen algo que ver.
+        foreach (var m in DeviceLibrary.Placeable)
+            Assert.NotEmpty(Simulador.Tableros.Rendering.PanelScene.Device(DeviceLibrary.Create(m.Kind, m.TagPrefix + "1")).Triangles);
+    }
+}

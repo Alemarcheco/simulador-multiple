@@ -185,7 +185,7 @@ internal sealed class LibraryPanel : DockPanel
             LibraryEntryKind.Generic => $"{e.Generic!.Name} genérico\n{w:0.#} × {h:0.#} × {d:0.#} mm (ancho × alto × fondo), medidas típicas. Escribe la referencia en sus propiedades.",
             _ => $"{e.Enclosure!.FullReference} ({e.Enclosure.Series})\n{e.Enclosure.Material}, {e.Enclosure.Ip}. Placa {e.Enclosure.PlateWidth:0} × {e.Enclosure.PlateHeight:0} mm.\n{e.Enclosure.Provenance}",
         };
-        var bmp = _render.Show(ModelPreview.MeshOf(e));
+        var bmp = _render.Show(ModelPreview.SceneOf(e));
         _preview.Source = null;
         _preview.Source = bmp;
     }
