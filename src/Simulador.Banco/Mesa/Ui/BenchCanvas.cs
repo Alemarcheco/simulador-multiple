@@ -620,6 +620,55 @@ public sealed class BenchCanvas : Control
         if (e.Key is Key.Delete or Key.Back) { DeleteSelection(); e.Handled = true; }
     }
 
+    // ---------------------------------------------------------------- Copiar y pegar
+    private static BenchPart? _clip;
+    private int _pasteCount;
+
+    public bool CanCopy => Selected is not null;
+    public bool CanPaste => _clip is not null && !Running;
+
+    public void CopySelection()
+    {
+        if (Selected is null) return;
+        _clip = ClonePart(Selected);
+        _pasteCount = 0;
+        Message?.Invoke(this, $"Copiada {Selected.Id}. Pulsa Pegar (Ctrl+V) para poner otra igual al lado.");
+    }
+
+    public void CutSelection()
+    {
+        if (Selected is null) return;
+        if (Running) { Message?.Invoke(this, "Detén la simulación (⏹) para cortar."); return; }
+        CopySelection();
+        _pasteCount = -1; // al pegar lo cortado vuelve a su sitio
+        DeleteSelection();
+    }
+
+    /// <summary>Pone otra pieza igual (mismos ajustes, sin conexiones) un poco desplazada y con el siguiente nombre libre.</summary>
+    public void Paste()
+    {
+        if (_clip is null) return;
+        if (Running) { Message?.Invoke(this, "Detén la simulación (⏹) para pegar piezas."); return; }
+        _pasteCount++;
+        var copy = ClonePart(_clip);
+        copy.X = Snap(_clip.X + 4 * Grid * _pasteCount);
+        copy.Y = Snap(_clip.Y + 4 * Grid * _pasteCount);
+        var prefix = System.Text.RegularExpressions.Regex.Replace(_clip.Id, "[0-9]+$", "");
+        copy.Id = _project.Part(_clip.Id) is null ? _clip.Id : _project.NextId(prefix.Length > 0 ? prefix : "P");
+        _project.Parts.Add(copy);
+        Select(copy);
+        ProjectChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static BenchPart ClonePart(BenchPart p) => new()
+    {
+        Id = p.Id,
+        Type = p.Type,
+        X = p.X,
+        Y = p.Y,
+        Params = new Dictionary<string, string>(p.Params),
+    };
+
     public void DeleteSelection()
     {
         if (Running) { Message?.Invoke(this, "Detén la simulación (⏹) para borrar."); return; }

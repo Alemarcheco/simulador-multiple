@@ -798,6 +798,56 @@ internal sealed class SchematicCanvas : Control
         InvalidateVisual();
     }
 
+    // ---------------------------------------------------------------- Copiar y pegar
+    private static PlacedElement? _clip;
+    private int _pasteCount;
+
+    public bool CanCopy => Selected is not null;
+    public bool CanPaste => _clip is not null;
+
+    public void CopySelection()
+    {
+        if (Selected is null) return;
+        _clip = CloneElement(Selected);
+        _pasteCount = 0;
+        Hint?.Invoke($"Copiado {Selected.Tag}. Pulsa Pegar (Ctrl+V) para poner una copia al lado.");
+    }
+
+    public void CutSelection()
+    {
+        if (Selected is null) return;
+        CopySelection();
+        _pasteCount = -1; // al pegar lo cortado vuelve a su sitio
+        DeleteSelection();
+    }
+
+    /// <summary>Pone una copia un poco desplazada, con la designación que le toque (KM2, S3…), sin conductores.</summary>
+    public void Paste()
+    {
+        if (_clip is null) return;
+        _pasteCount++;
+        var copy = CloneElement(_clip);
+        copy.Id = Guid.NewGuid();
+        copy.X += 2 * _pasteCount;
+        copy.Y += 2 * _pasteCount;
+        if (_catalog.TryGet(copy.Type, out var type)) copy.Tag = _pasteCount == 0 ? _clip.Tag : SuggestTag(type);
+        Schematic.Elements.Add(copy);
+        SelectElement(copy);
+        Modified?.Invoke();
+    }
+
+    private static PlacedElement CloneElement(PlacedElement e) => new()
+    {
+        Id = e.Id,
+        Type = e.Type,
+        Tag = e.Tag,
+        X = e.X,
+        Y = e.Y,
+        Rotation = e.Rotation,
+        Params = new Dictionary<string, double>(e.Params),
+        Texts = new Dictionary<string, string>(e.Texts),
+    };
+
     private void SelectElement(PlacedElement? e)
     {
         Selected = e;

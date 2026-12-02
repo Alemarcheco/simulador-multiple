@@ -180,6 +180,41 @@
     <Setter Property="FontSize" Value="13" />
   </Style>
 
+  <!-- Botones de acceso rápido (Nuevo, Abrir, Guardar, Copiar…) en la barra de menús -->
+  <Style Selector="Button.acceso">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.acceso /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.acceso:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#22365F" />
+    <Setter Property="BorderBrush" Value="#22365F" />
+  </Style>
+  <Style Selector="Button.acceso:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#2C4475" />
+    <Setter Property="BorderBrush" Value="#4C8DFF" />
+  </Style>
+  <Style Selector="Button.acceso:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.acceso Path.icono">
+    <Setter Property="Stroke" Value="{StaticResource SimHeaderTextBrush}" />
+  </Style>
+  <Style Selector="Button.acceso:pointerover Path.icono">
+    <Setter Property="Stroke" Value="White" />
+  </Style>
+  <Style Selector="Button.acceso:disabled Path.icono">
+    <Setter Property="Stroke" Value="#4A5A7A" />
+  </Style>
+
   <!-- ===================== Barra de estado ===================== -->
   <Style Selector="Border.statusbar">
     <Setter Property="Background" Value="#E9EDF2" />

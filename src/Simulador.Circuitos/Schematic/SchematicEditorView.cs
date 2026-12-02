@@ -151,10 +151,10 @@ public sealed class SchematicEditorView : DockPanel, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba (Archivo, Editar, Ver, Herramientas).</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo esquema", New) { ToolTip = "Esquema vacío" };
-        yield return new MenuCommand("Abrir…", () => _ = OpenAsync());
-        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Shortcut = "Ctrl+S" };
-        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true));
+        yield return new MenuCommand("Nuevo esquema", New) { Quick = QuickAction.New, ToolTip = "Esquema vacío" };
+        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save, Shortcut = "Ctrl+S" };
+        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(e => new MenuCommand(e.Item1, () =>
         {
             _filePath = null;
@@ -162,8 +162,12 @@ public sealed class SchematicEditorView : DockPanel, IMenuSource
             ShowProperties();
             _host.SetStatus("Ejemplo cargado: " + e.Item1);
         }))) with { SeparatorBefore = true };
-        yield return new MenuCommand("Deshacer", _canvas.Undo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Z" };
-        yield return new MenuCommand("Rehacer", _canvas.Redo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Y" };
+        yield return new MenuCommand("Deshacer", _canvas.Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _canvas.CanUndo };
+        yield return new MenuCommand("Rehacer", _canvas.Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _canvas.CanRedo };
+        yield return new MenuCommand("Cortar", _canvas.CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, SeparatorBefore = true, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Copiar", _canvas.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Pegar", _canvas.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return new MenuCommand("Borrar", _canvas.DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _canvas.Selected is not null };
         yield return new MenuCommand("Ver todo el esquema", _canvas.ZoomToFit) { Menu = MenuNames.View, Shortcut = "F" };
         yield return new MenuCommand("Netlist SPICE…", ShowNetlist) { Menu = MenuNames.Tools, ToolTip = "Ver la netlist que se enviará al simulador" };
     }

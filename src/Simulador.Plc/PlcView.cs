@@ -104,9 +104,9 @@ internal sealed class PlcView : UserControl
         _ladderExamples.SelectionChanged += (_, _) => ShowLadderExample();
         var ldPanel = new MenuPanel(() =>
         [
-            new MenuCommand("Nuevo programa", () => { _ladder.Document = new LadderDocument(); _ladderExamples.SelectedIndex = -1; }),
-            new MenuCommand("Abrir programa…", () => _ = OpenLadderAsync()),
-            new MenuCommand("Guardar programa…", () => _ = SaveLadderAsync()),
+            new MenuCommand("Nuevo programa", () => { _ladder.Document = new LadderDocument(); _ladderExamples.SelectedIndex = -1; }) { Quick = QuickAction.New },
+            new MenuCommand("Abrir programa…", () => _ = OpenLadderAsync()) { Quick = QuickAction.Open },
+            new MenuCommand("Guardar programa…", () => _ = SaveLadderAsync()) { Quick = QuickAction.Save },
         ]);
         var ldTop = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
         ldTop.Children.Add(Label("Ejemplo:"));
@@ -123,9 +123,9 @@ internal sealed class PlcView : UserControl
         _fbdExamples.SelectionChanged += (_, _) => ShowFbdExample();
         var fbdPanel = new MenuPanel(() =>
         [
-            new MenuCommand("Nuevo programa", () => { _fbd.Program = new FbdProgram(); _fbdExamples.SelectedIndex = -1; }),
-            new MenuCommand("Abrir programa…", () => _ = OpenFbdAsync()),
-            new MenuCommand("Guardar programa…", () => _ = SaveFbdAsync()),
+            new MenuCommand("Nuevo programa", () => { _fbd.Program = new FbdProgram(); _fbdExamples.SelectedIndex = -1; }) { Quick = QuickAction.New },
+            new MenuCommand("Abrir programa…", () => _ = OpenFbdAsync()) { Quick = QuickAction.Open },
+            new MenuCommand("Guardar programa…", () => _ = SaveFbdAsync()) { Quick = QuickAction.Save },
         ]);
         var fbdTop = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
         fbdTop.Children.Add(Label("Ejemplo:"));

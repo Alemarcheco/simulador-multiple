@@ -70,11 +70,19 @@ public sealed class MainWindow : Window, IModuleHost
             var tabs = BuildTabs(modules);
             // Barra de menús (Archivo, Editar…) justo debajo de la fila de pestañas: sus órdenes vienen
             // del simulador que se está viendo. La plantilla "shell" la coloca a partir de Tag.
-            var menus = new BarraMenus(() => tabs.SelectedContent as Control, () => tabs.SelectedIndex = 0, this, ShowHelp);
+            // Al lado, los botones de acceso rápido (Nuevo, Abrir, Guardar, Copiar, Pegar…).
+            var accesos = new BarraAccesos(() => tabs.SelectedContent as Control);
+            var menus = new BarraMenus(() => tabs.SelectedContent as Control, () => tabs.SelectedIndex = 0, this, ShowHelp, accesos);
             tabs.Tag = menus;
             root.Children.Add(tabs);
             // Cualquier cambio de pestaña o sub-pestaña puede cambiar las órdenes disponibles.
-            AddHandler(Avalonia.Controls.Primitives.SelectingItemsControl.SelectionChangedEvent, (_, _) => menus.Refresh());
+            AddHandler(Avalonia.Controls.Primitives.SelectingItemsControl.SelectionChangedEvent, (_, _) => { menus.Refresh(); accesos.Refresh(); });
+            // Al hacer clic, escribir o cambiar de cuadro se puede poder (o no) deshacer, copiar, pegar…
+            AddHandler(PointerReleasedEvent, (_, _) => accesos.Refresh(), RoutingStrategies.Tunnel, handledEventsToo: true);
+            AddHandler(KeyUpEvent, (_, _) => accesos.Refresh(), RoutingStrategies.Tunnel, handledEventsToo: true);
+            AddHandler(GotFocusEvent, (_, _) => accesos.Refresh(), RoutingStrategies.Bubble, handledEventsToo: true);
+            // Atajos (Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Mayús+S, Ctrl+Z…) en todas las pestañas, si nadie los usó ya.
+            AddHandler(KeyDownEvent, (_, e) => { if (accesos.TryShortcut(e)) e.Handled = true; }, RoutingStrategies.Bubble);
             menus.Refresh();
         }
         Content = root;

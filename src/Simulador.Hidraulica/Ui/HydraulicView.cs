@@ -350,10 +350,10 @@ public sealed class HydraulicView : UserControl, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo", New);
-        yield return new MenuCommand("Abrir…", () => _ = Open());
-        yield return new MenuCommand("Guardar", () => _ = Save(false));
-        yield return new MenuCommand("Guardar como…", () => _ = Save(true));
+        yield return new MenuCommand("Nuevo", New) { Quick = QuickAction.New };
+        yield return new MenuCommand("Abrir…", () => _ = Open()) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar", () => _ = Save(false)) { Quick = QuickAction.Save };
+        yield return new MenuCommand("Guardar como…", () => _ = Save(true)) { Quick = QuickAction.SaveAs };
         yield return MenuCommand.Submenu("Ejemplos", Samples.All.Select(sample => new MenuCommand(sample.Name, () =>
         {
             var net = sample.Create();

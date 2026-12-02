@@ -35,6 +35,12 @@ Por eso `IModule.CreateRootView` devuelve `object`; en la práctica debe ser un 
   Una vista lo aporta implementando `Simulador.Core.Modules.IMenuSource` (lista de `MenuCommand`); la ventana sólo
   pregunta a las vistas que estén a la vista, así que cada sub-pestaña (Esquemático, PCB, Ladder…) tiene sus órdenes.
   En el PLC, `MenuPanel` sirve para un panel suelto. Los atajos de teclado los sigue gestionando cada vista.
+- **Barra de accesos rápidos** (`Simulador.App/BarraAccesos.cs`), a la derecha de los menús: Nuevo, Abrir, Guardar,
+  Guardar como, Deshacer, Rehacer, Cortar, Copiar, Pegar y Borrar. Un botón hace la `MenuCommand` de la vista visible
+  que lleve la misma `Quick = QuickAction.X` (y respeta su `IsEnabled`); sin ella, sale apagado. Cortar/Copiar/Pegar/
+  Deshacer/Rehacer actúan primero sobre el `TextBox` con el foco. Si nadie usó ya la tecla, la ventana lanza
+  `Ctrl+N/O/S/Mayús+S/Z/Y/X/C/V` sobre esas mismas órdenes (Supr se queda en cada vista). Un módulo nuevo sólo tiene
+  que marcar sus órdenes con `Quick` para que los iconos y los atajos le funcionen.
 - La primera pestaña (Inicio) es la pantalla de inicio. El logotipo está en `Tema/Logo.cs` y `Assets/logo.svg`;
   `Assets/icono.ico` es el icono del .exe y de la ventana.
 
