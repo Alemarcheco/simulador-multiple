@@ -136,10 +136,23 @@ Los hilos salen del esquema. Un aparato añadido a mano en el tablero no está e
 Además de los aparatos genéricos hay librerías de **ABB**, **Allen-Bradley**, **Schneider Electric** y **Woodward**, con referencias comerciales y sus medidas. Los datos salen solo de las fichas gratuitas que publica cada fabricante en su web. No llevan logotipos: el aparato se dibuja como su tipo, pero con la medida real.
 
 - **Añadir**: `🧩 Añadir aparato › Librería Woodward` (o la marca que quieras) y elige el modelo.
-- **Cambiar un aparato que ya está**: selecciónalo y elige el modelo en **Modelo de la librería de fabricante** (Propiedades). Se ponen la referencia, la descripción, las medidas y el calor.
+- **Cambiar un aparato que ya está**: mira [Cambiar un aparato por el que se usó de verdad](#tableros/cambiar-un-aparato-por-el-que-se-uso-de-verdad).
 - **Medidas comprobadas o típicas**: debajo del modelo se indica si las medidas vienen de la ficha del fabricante (y de cuál) o si son típicas porque la ficha no las da. Las típicas hay que comprobarlas en el catálogo antes de taladrar.
 - **Al importar un plano**: si la lista de materiales trae la referencia, se usa. Si el plano no la trae, el programa busca el texto que hay junto a cada designación: «1606-XLS» al lado de F2 la convierte en una fuente Allen-Bradley, y «PROTECH» junto a TPS-A, TPS-B y TPS-C los convierte en los tres módulos de un Woodward ProTech-TPS en la puerta. Si el plano nombra un controlador sin designación propia (por ejemplo «CONTROLADOR PRIMARIO 505D»), lo añade en la puerta. El informe de Comprobaciones dice qué aparatos asoció.
 - **Woodward**: control 505 de turbinas de vapor (356×279×102 mm, montaje en panel, o en caja NEMA 4 de 508×508×193 mm), protección de sobrevelocidad ProTech-TPS (445 de ancho × 330 de alto × 159 mm, en una puerta de 610 mm), easYgen-3200 y easYgen-3000XT (282×216×96 mm, hueco 249×183 mm), Flex500, Vertex y los nodos de E/S RTCnet y LinkNet HT. Todos se ven en 3D con su frente (pantalla, teclado, tecla de paro y LEDs) y, por detrás de la puerta, la caja con sus bornes enchufables. Si el plano pone TPS-A, TPS-B y TPS-C, cada módulo muestra su parte del frente del ProTech-TPS.
+
+## Cambiar un aparato por el que se usó de verdad
+
+Con el tablero ya hecho puedes cambiar cualquier aparato por el modelo real que se montó:
+
+1. **Clic derecho** sobre el aparato › **Cambiar por otro de la librería…** (también con **doble clic** o con el botón **🔍 Cambiar por otro de la librería…** de Propiedades).
+2. Escribe en el buscador la marca, un trozo de la referencia o lo que es («LC1D», «fuente 24», «Woodward 505»…). Busca en todas las librerías: las que trae el programa, los paquetes .edz y modelos STEP importados y las piezas escaneadas. A la derecha ves el modelo 3D y sus medidas.
+3. **Solo «tipo»** limita la lista al mismo tipo de aparato; quítalo para buscar en todo (por ejemplo, para poner un relé de una marca donde había un contactor genérico).
+4. Pulsa **Cambiar** (o doble clic en el modelo).
+
+El aparato **sigue siendo el mismo para el esquema**: conserva la designación (KM1), los bornes y todos sus cables, y se queda en su sitio del carril (en la puerta, centrado en el mismo taladro). Cambian la referencia, la descripción, las medidas, el calor y el modelo 3D. Si es más ancho y pisa a los de su derecha, se corren lo justo cuando caben; si no caben, la barra de estado lo avisa para que lo muevas o pulses **Redistribuir**. **Actualizar desde el esquema** respeta el cambio. **Ctrl+Z** lo deshace.
+
+Si el modelo no está, pulsa **¿No está? Importar librería o modelo 3D…**: importas el .edz o el STEP del fabricante y vuelves al buscador.
 
 ## Paquetes .edz y modelos 3D
 <!-- palabras: edz, eplan, data portal, 3d, modelo, obj, step, stp, zip, rockwell, abb, schneider, cad, importar libreria, paquete, inventario, pepperl, omron, advantech, controllogix, 1756, 1444, dynamix -->

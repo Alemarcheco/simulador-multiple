@@ -38,13 +38,23 @@ public static class PanelBuilder
         foreach (var fresh in analysis.Devices)
         {
             var old = doc.FindTag(fresh.Tag);
-            if (old is not null && old.Kind == fresh.Kind)
+            // Un aparato cambiado por un modelo de la librería sigue siendo el mismo aunque su tipo ya no sea el del esquema.
+            var fromLibrary = old is not null && ManufacturerCatalog.Find(old.Reference) is not null;
+            if (old is not null && (old.Kind == fresh.Kind || fromLibrary))
             {
                 fresh.Id = old.Id;
                 fresh.X = old.X;
                 fresh.Y = old.Y;
                 fresh.Reference = old.Reference;
                 fresh.Location = old.Location;
+                fresh.Rear = old.Rear;
+                if (fromLibrary)
+                {
+                    fresh.Kind = old.Kind;
+                    fresh.Description = old.Description;
+                    fresh.HeatW = old.HeatW;
+                    fresh.OnRail = old.OnRail;
+                }
                 if (fresh.Kind != "regleta")
                 {
                     fresh.Width = old.Width;
