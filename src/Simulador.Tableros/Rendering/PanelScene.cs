@@ -141,39 +141,34 @@ public sealed class PanelScene
         }
 
         // Puerta: la delantera con bisagra a la izquierda; la trasera, a la izquierda vista desde detrás.
-        if (!o.ShowDoor) return;
-        var ang = Math.Clamp(o.DoorAngleDeg, 0, 180) * Math.PI / 180;
-        float c = (float)Math.Cos(ang), sn = (float)Math.Sin(ang);
         // Cada hoja con su base: At(x, …) recibe la X de la puerta cerrada (0 = bisagra izquierda vista de frente).
-        var hinged = rear
-            ? new Basis(new Vector3((float)W, (float)D, 0), new Vector3(-c, sn, 0), new Vector3(sn, c, 0), Vector3.UnitZ)
-            : new Basis(Vector3.Zero, new Vector3(c, -sn, 0), new Vector3(-sn, -c, 0), Vector3.UnitZ);
-        var leaves = new List<(Basis B, double U0, double U1, bool HandleRight)>();
-        if (e.Doors > 1)
+        List<(Basis B, double U0, double U1, bool HandleRight)> Leaves(float c, float sn)
         {
+            var hinged = rear
+                ? new Basis(new Vector3((float)W, (float)D, 0), new Vector3(-c, sn, 0), new Vector3(sn, c, 0), Vector3.UnitZ)
+                : new Basis(Vector3.Zero, new Vector3(c, -sn, 0), new Vector3(-sn, -c, 0), Vector3.UnitZ);
+            if (e.Doors <= 1) return [(hinged, 0, W, true)];
             // Dos hojas: la segunda con bisagra al otro lado, gira al revés.
             var second = rear
                 ? new Basis(new Vector3((float)W * c, (float)(D + W * sn), 0), new Vector3(-c, -sn, 0), new Vector3(-sn, c, 0), Vector3.UnitZ)
                 : new Basis(new Vector3((float)(W - W * c), (float)(-W * sn), 0), new Vector3(c, sn, 0), new Vector3(sn, -c, 0), Vector3.UnitZ);
-            leaves.Add((hinged, 0, W / 2, true));
-            leaves.Add((second, W / 2, W, false));
+            return [(hinged, 0, W / 2, true), (second, W / 2, W, false)];
         }
-        else leaves.Add((hinged, 0, W, true));
-        foreach (var (door, u0, u1, handleRight) in leaves)
+        var closed = Leaves(1, 0);
+        // Marco del hueco de la puerta: pestaña doblada hacia dentro donde apoya la junta.
+        if (o.ShowEnclosure) DoorFrame(closed[0].B, W, H);
+
+        if (!o.ShowDoor) return;
+        var ang = Math.Clamp(o.DoorAngleDeg, 0, 180) * Math.PI / 180;
+        var leaves = Leaves((float)Math.Cos(ang), (float)Math.Sin(ang));
+        for (var i = 0; i < leaves.Count; i++)
         {
-            BoxIn(door, u0 + 0.001, u1 - 0.001, 0, 0.02, 0, H, EnclosureColor);
-            // Junta de goma alrededor.
-            BoxIn(door, u0 + 0.02, u1 - 0.02, -0.004, 0, 0.02, 0.03, 0xFF2B2F33);
-            BoxIn(door, u0 + 0.02, u1 - 0.02, -0.004, 0, H - 0.03, H - 0.02, 0xFF2B2F33);
-            BoxIn(door, u0 + 0.02, u0 + 0.03, -0.004, 0, 0.02, H - 0.02, 0xFF2B2F33);
-            BoxIn(door, u1 - 0.03, u1 - 0.02, -0.004, 0, 0.02, H - 0.02, 0xFF2B2F33);
-            // Maneta junto al cierre.
-            var hx = handleRight ? u1 - 0.06 : u0 + 0.035;
-            BoxIn(door, hx, hx + 0.025, 0.02, 0.045, H / 2 - 0.06, H / 2 + 0.06, 0xFF2B2F33);
+            var (door, u0, u1, handleRight) = leaves[i];
+            DoorLeaf(door, closed[i].B, u0, u1, H, handleRight);
         }
-        // Bolsillo para planos en la primera hoja.
+        // Bolsillo para planos (plástico) pegado por dentro a la chapa de la primera hoja.
         var (first, f0, f1, _) = leaves[0];
-        BoxIn(first, f0 + (f1 - f0) * 0.25, f0 + (f1 - f0) * 0.75, -0.012, 0, 0.08, 0.08 + Math.Min(0.3, H * 0.3), 0xFF5C6670);
+        BoxIn(first, f0 + (f1 - f0) * 0.25, f0 + (f1 - f0) * 0.75, -0.006, DoorDepth - Sheet, 0.08, 0.08 + Math.Min(0.3, H * 0.3), 0xFF5C6670);
         foreach (var d in doc.DoorOf(rear))
         {
             var cx = (d.X + d.Width / 2) / 1000;
@@ -185,6 +180,140 @@ public sealed class PanelScene
             var z = H / 2;
             Lines.Add((new Vector3((float)(mx + 0.02), (float)(plateY - 0.03), (float)z), new Vector3(0.01f, 0.01f, (float)z), 0xFF505860, 3f));
         }
+    }
+
+    // ------------------------------------------------------------------ puerta de chapa
+
+    /// <summary>Espesor de la chapa (1,5 mm, como las puertas de serie de acero).</summary>
+    private const double Sheet = 0.0015;
+    /// <summary>Fondo de la bandeja de la puerta: de la cara exterior al pliegue interior (20 mm).</summary>
+    private const double DoorDepth = 0.02;
+    private const uint GasketColor = 0xFF3A3F45, ZincColor = 0xFFA9B1B8, HingeColor = 0xFF6E757C, HandleColor = 0xFF23272B;
+
+    /// <summary>
+    /// Una hoja de puerta como las de un armario real: chapa exterior fina con el canto redondeado, pestañas dobladas
+    /// hacia dentro en los cuatro lados (bandeja de 20 mm) y un segundo pliegue paralelo a la chapa donde va la junta
+    /// espumada. Por dentro, la varilla de cierre con sus guías; por fuera, la maneta (o cierre de cuarto de vuelta en
+    /// puertas bajas); en el lado del giro, las bisagras con su eje. <paramref name="closed"/> es la misma hoja cerrada,
+    /// para poner la otra mitad de cada bisagra en el cuerpo.
+    /// </summary>
+    private void DoorLeaf(Basis door, Basis closed, double u0, double u1, double H, bool handleRight)
+    {
+        const double g = 0.002, r = 0.004, s = Sheet, Dd = DoorDepth, lip = 0.022;
+        double a = u0 + g, b = u1 - g, lo = g, hi = H - g;
+        var col = EnclosureColor;
+        Vector3 P(double u, double v, double w) => door.At(u, v, w);
+
+        // Chapa exterior y su canto redondeado (tres facetas por lado).
+        BoxIn(door, a + r, b - r, Dd - s, Dd, lo + r, hi - r, col);
+        const int facets = 3;
+        for (var k = 0; k < facets; k++)
+        {
+            double t0 = Math.PI / 2 * k / facets, t1 = Math.PI / 2 * (k + 1) / facets;
+            // Desplazamiento desde la arista: (hacia dentro de la chapa, hacia atrás).
+            double i0 = r - r * Math.Cos(t0), d0 = r - r * Math.Sin(t0), i1 = r - r * Math.Cos(t1), d1 = r - r * Math.Sin(t1);
+            Quad(P(a + i0, Dd - d0, lo + r), P(a + i1, Dd - d1, lo + r), P(a + i1, Dd - d1, hi - r), P(a + i0, Dd - d0, hi - r), col);
+            Quad(P(b - i0, Dd - d0, lo + r), P(b - i1, Dd - d1, lo + r), P(b - i1, Dd - d1, hi - r), P(b - i0, Dd - d0, hi - r), col);
+            Quad(P(a + r, Dd - d0, lo + i0), P(a + r, Dd - d1, lo + i1), P(b - r, Dd - d1, lo + i1), P(b - r, Dd - d0, lo + i0), col);
+            Quad(P(a + r, Dd - d0, hi - i0), P(a + r, Dd - d1, hi - i1), P(b - r, Dd - d1, hi - i1), P(b - r, Dd - d0, hi - i0), col);
+            // Esquinas: abanico hasta el centro de la curva.
+            foreach (var (cu, cw, su, sw) in new[] { (a + r, lo + r, -1.0, -1.0), (b - r, lo + r, 1.0, -1.0), (a + r, hi - r, -1.0, 1.0), (b - r, hi - r, 1.0, 1.0) })
+                Triangles.Add(new Triangle(P(cu, Dd, cw), P(cu + su * (r - i0), Dd - d0, cw + sw * (r - i0)), P(cu + su * (r - i1), Dd - d1, cw + sw * (r - i1)), col));
+        }
+
+        // Pestañas dobladas hacia dentro (los cantos de la bandeja).
+        BoxIn(door, a, a + s, 0, Dd - r, lo, hi, col);
+        BoxIn(door, b - s, b, 0, Dd - r, lo, hi, col);
+        BoxIn(door, a, b, 0, Dd - r, lo, lo + s, col);
+        BoxIn(door, a, b, 0, Dd - r, hi - s, hi, col);
+        // Segundo pliegue, paralelo a la chapa: el apoyo de la junta.
+        BoxIn(door, a, a + lip, 0, s, lo, hi, col);
+        BoxIn(door, b - lip, b, 0, s, lo, hi, col);
+        BoxIn(door, a + lip, b - lip, 0, s, lo, lo + lip, col);
+        BoxIn(door, a + lip, b - lip, 0, s, hi - lip, hi, col);
+        // Tercer pliegue: el borde del apoyo vuelve hacia la chapa y cierra el perfil (canto en caja, más rígido).
+        const double back = 0.011;
+        BoxIn(door, a + lip - s, a + lip, s, back, lo + lip - s, hi - lip + s, col);
+        BoxIn(door, b - lip, b - lip + s, s, back, lo + lip - s, hi - lip + s, col);
+        BoxIn(door, a + lip, b - lip, s, back, lo + lip - s, lo + lip, col);
+        BoxIn(door, a + lip, b - lip, s, back, hi - lip, hi - lip + s, col);
+        // Aristas de los dobleces algo más oscuras, para que se lea el perfil de la chapa.
+        var edge = ZBufferRasterizer.Shade(col, 0.72f);
+        void Edge(double ua, double va, double wa, double ub, double vb, double wb) => Lines.Add((P(ua, va, wa), P(ub, vb, wb), edge, 1.3f));
+        foreach (var (v, i) in new[] { (Dd - r, 0.0), (0.0, 0.0), (0.0, lip), (back, lip), (Dd - s, s) })
+        {
+            Edge(a + i, v, lo + i, b - i, v, lo + i);
+            Edge(a + i, v, hi - i, b - i, v, hi - i);
+            Edge(a + i, v, lo + i, a + i, v, hi - i);
+            Edge(b - i, v, lo + i, b - i, v, hi - i);
+        }
+        // Junta espumada (PU) en el pliegue: cordón de 9 × 5 mm.
+        const double j0 = 0.007, j1 = 0.015, jd = -0.005;
+        BoxIn(door, a + j0, a + j1, jd, 0, lo + j0, hi - j0, GasketColor);
+        BoxIn(door, b - j1, b - j0, jd, 0, lo + j0, hi - j0, GasketColor);
+        BoxIn(door, a + j1, b - j1, jd, 0, lo + j0, lo + j1, GasketColor);
+        BoxIn(door, a + j1, b - j1, jd, 0, hi - j1, hi - j0, GasketColor);
+
+        // Cierre en el lado contrario a la bisagra.
+        var hu = handleRight ? b - 0.05 : a + 0.05;
+        var hz = H / 2;
+        if (H >= 0.5)
+        {
+            // Maneta de palanca sobre su escudo, con el bombín arriba.
+            BoxIn(door, hu - 0.017, hu + 0.017, Dd, Dd + 0.004, hz - 0.095, hz + 0.095, 0xFF3A3F44);
+            BoxIn(door, hu - 0.011, hu + 0.011, Dd + 0.004, Dd + 0.022, hz - 0.085, hz + 0.055, HandleColor);
+            BoxIn(door, hu - 0.009, hu + 0.009, Dd + 0.004, Dd + 0.012, hz + 0.055, hz + 0.07, HandleColor);
+            Cylinder(door, hu, hz + 0.078, 0.007, Dd + 0.004, Dd + 0.009, ZincColor);
+            // Varilla de cierre por dentro, con guías y la leva del centro.
+            if (H >= 0.8)
+            {
+                BoxIn(door, hu - 0.005, hu + 0.005, 0.004, 0.01, lo + 0.03, hi - 0.03, ZincColor);
+                foreach (var gz in new[] { lo + 0.2, hi - 0.2 })
+                    BoxIn(door, hu - 0.012, hu + 0.012, 0.003, Dd - s, gz - 0.012, gz + 0.012, ZincColor);
+                foreach (var ez in new[] { lo + 0.03, hi - 0.03 })
+                    Cylinder(door, hu, ez, 0.006, -0.004, 0.004, ZincColor);
+            }
+            BoxIn(door, hu - 0.018, hu + 0.018, 0.003, Dd - s, hz - 0.045, hz + 0.045, ZincColor);
+        }
+        else
+        {
+            // Cierre de cuarto de vuelta (doble paletón) en puertas bajas.
+            Cylinder(door, hu, hz, 0.014, Dd, Dd + 0.004, 0xFF3A3F44);
+            Cylinder(door, hu, hz, 0.0095, Dd + 0.004, Dd + 0.012, HandleColor);
+            BoxIn(door, hu - 0.0055, hu + 0.0055, Dd + 0.012, Dd + 0.0125, hz - 0.0015, hz + 0.0015, ZincColor);
+            BoxIn(door, hu - 0.012, hu + 0.012, -0.004, 0.003, hz - 0.004, hz + 0.004, ZincColor);
+        }
+
+        // Bisagras: eje vertical en la arista del giro, una ala en la puerta y otra en el cuerpo.
+        var hingeU = handleRight ? u0 : u1;
+        double side = handleRight ? 1 : -1;
+        var zs = new List<double> { Math.Min(0.15, H * 0.2), H - Math.Min(0.15, H * 0.2) };
+        if (H > 1.4) zs.Insert(1, H / 2);
+        foreach (var z in zs)
+        {
+            const double hh = 0.04;
+            CylinderW(door, hingeU, -0.002, 0.0065, z - hh, z + hh, HingeColor);
+            BoxIn(door, Math.Min(hingeU, hingeU + side * 0.032), Math.Max(hingeU, hingeU + side * 0.032), -0.002, 0.001, z - hh + 0.005, z + hh - 0.005, HingeColor);
+            BoxIn(closed, Math.Min(hingeU + side * 0.002, hingeU + side * 0.005), Math.Max(hingeU + side * 0.002, hingeU + side * 0.005), -0.035, -0.002, z - hh + 0.005, z + hh - 0.005, HingeColor);
+        }
+    }
+
+    /// <summary>
+    /// Marco del cuerpo alrededor del hueco de la puerta: pestaña de 25 mm donde aprieta la junta y su doblez hacia
+    /// dentro. Recibe la base de la puerta cerrada (u a lo ancho, v hacia fuera).
+    /// </summary>
+    private void DoorFrame(Basis f, double W, double H)
+    {
+        const double s = Sheet, fw = 0.025, v0 = -0.0065, v1 = -0.005, ret = 0.022;
+        var col = EnclosureColor;
+        BoxIn(f, 0, fw, v0, v1, 0, H, col);
+        BoxIn(f, W - fw, W, v0, v1, 0, H, col);
+        BoxIn(f, fw, W - fw, v0, v1, 0, fw, col);
+        BoxIn(f, fw, W - fw, v0, v1, H - fw, H, col);
+        BoxIn(f, fw - s, fw, v0 - ret, v0, fw, H - fw, col);
+        BoxIn(f, W - fw, W - fw + s, v0 - ret, v0, fw, H - fw, col);
+        BoxIn(f, fw, W - fw, v0 - ret, v0, fw - s, fw, col);
+        BoxIn(f, fw, W - fw, v0 - ret, v0, H - fw, H - fw + s, col);
     }
 
     /// <summary>¿Es este punto un borne de un aparato de la placa (y no el paso a la otra cara)?</summary>
@@ -425,6 +554,22 @@ public sealed class PanelScene
             var q1 = f.At(cu + r * Math.Cos(a1), v1, cw + r * Math.Sin(a1));
             Quad(p0, p1, q1, q0, c);
             Triangles.Add(new Triangle(f.At(cu, v1, cw), q0, q1, c));
+        }
+    }
+
+    /// <summary>Cilindro con el eje a lo alto (w), centrado en (u, v): ejes de bisagra.</summary>
+    private void CylinderW(Basis f, double cu, double cv, double r, double w0, double w1, uint c, int seg = 12)
+    {
+        for (var i = 0; i < seg; i++)
+        {
+            double a0 = 2 * Math.PI * i / seg, a1 = 2 * Math.PI * (i + 1) / seg;
+            var p0 = f.At(cu + r * Math.Cos(a0), cv + r * Math.Sin(a0), w0);
+            var p1 = f.At(cu + r * Math.Cos(a1), cv + r * Math.Sin(a1), w0);
+            var q0 = f.At(cu + r * Math.Cos(a0), cv + r * Math.Sin(a0), w1);
+            var q1 = f.At(cu + r * Math.Cos(a1), cv + r * Math.Sin(a1), w1);
+            Quad(p0, p1, q1, q0, c);
+            Triangles.Add(new Triangle(f.At(cu, cv, w1), q0, q1, c));
+            Triangles.Add(new Triangle(f.At(cu, cv, w0), p1, p0, c));
         }
     }
 
