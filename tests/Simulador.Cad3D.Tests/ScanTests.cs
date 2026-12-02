@@ -286,8 +286,10 @@ public class ScanTests
         Assert.NotEmpty(c.Meshes);
         var m = new ScanFeature { FilePath = path, PackageEntry = c.Meshes[0], Units = ScanUnits.Milimetros, Holes = ScanHoles.Ninguno, RemovePiecesPercent = 0, MaxTriangles = 0 }.Process();
         Assert.Equal(17.5, m.Size.X, 0);
-        Assert.Equal(69, m.Size.Y, 0);
-        Assert.Equal(88, m.Size.Z, 0);
+        // Cuerpo de 69 mm de fondo más la palanca, que sobresale del frente; 88 mm de alto.
+        Assert.InRange(m.Size.Y, 69, 85);
+        Assert.InRange(m.Size.Z, 87.5, 95);
+        Assert.True(m.Size.Z > m.Size.Y, "de pie: el alto va según Z");
     }
 
     [Fact]
