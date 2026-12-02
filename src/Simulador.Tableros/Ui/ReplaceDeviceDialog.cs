@@ -4,6 +4,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Simulador.Tableros.Model;
+using Simulador.Tableros.Rendering;
 
 namespace Simulador.Tableros.Ui;
 
@@ -144,7 +145,7 @@ internal sealed class ReplaceDeviceDialog : Window
 
     private void Render(CatalogItem it)
     {
-        var bmp = _render.Show(ModelPreview.MeshOf(it));
+        var bmp = _render.Show(PanelScene.Device(ModelPreview.DeviceOf(it)));
         _preview.Source = null;
         _preview.Source = bmp;
     }
