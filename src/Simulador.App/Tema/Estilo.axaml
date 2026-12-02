@@ -103,6 +103,8 @@
                   BorderBrush="{StaticResource SimHeaderLineBrush}" BorderThickness="0,0,0,1">
             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="6,0" />
           </Border>
+          <!-- Barra de menús (Archivo, Editar…) debajo de las pestañas: MainWindow la pone en Tag. -->
+          <ContentPresenter Name="PART_BarraMenus" DockPanel.Dock="Top" Content="{TemplateBinding Tag}" />
           <ContentPresenter Name="PART_SelectedContentHost"
                             Margin="{TemplateBinding Padding}"
                             Content="{TemplateBinding SelectedContent}"

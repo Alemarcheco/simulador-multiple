@@ -29,9 +29,21 @@ internal sealed class Panel3DView : Control
 
     public PanelSceneOptions Options { get; private set; } = new();
 
+    /// <summary>Se ha soltado algo del panel de la librería (va al primer hueco libre, o cambia el armario).</summary>
+    public event Action<LibraryEntry>? LibraryDropped;
+
     public Panel3DView()
     {
         ClipToBounds = true;
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+            e.DragEffects = e.Data.Get(LibraryPanel.DragFormat) is LibraryEntry ? DragDropEffects.Copy : DragDropEffects.None);
+        AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (e.Data.Get(LibraryPanel.DragFormat) is not LibraryEntry entry) return;
+            LibraryDropped?.Invoke(entry);
+            e.Handled = true;
+        });
     }
 
     public void Load(PanelDocument doc, IReadOnlyList<WireRoute> routes)
