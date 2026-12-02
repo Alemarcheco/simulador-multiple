@@ -2,6 +2,7 @@ import math, os, sys, re, io, json, shutil, datetime
 sys.path.insert(0, os.path.dirname(__file__))
 import py7zr
 from data import items
+import woodward
 
 # ---------------------------------------------------------------- malla: lista de (color, [polígonos])
 class Mesh:
@@ -93,6 +94,9 @@ def leds(m, x0, z, y, n, step, col=LED_G, w=2.4, h=1.6, vertical=True):
 
 def build(it):
     m = Mesh(); W, H, D = it['W'], it['H'], it['D']; fam = it['family']
+    if fam in woodward.FAMILIES:
+        woodward.FAMILIES[fam](m, W, H, D)
+        return m
     if fam == 'slimrelay':
         # 700-HL: zócalo gris con bornes de tornillo a los dos extremos y relé enchufado en el centro.
         m.box(0, W, 0, D*0.5, 0, H, RA_GREY)
@@ -223,16 +227,6 @@ def build(it):
                 x = W/2-14+k*16 if W > 80 else W/2-6
                 m.box(x, x+12, D-12, D+0.2, H*0.28, H*0.36, 0xFF8C9298); m.box(x+1.5, x+10.5, D, D+0.3, H*0.29, H*0.34, HOLE)
         din_clip(m, W, H)
-    elif fam == 'rtcnet':
-        # Woodward RTCnet/LinkNet HT: caja negra con bornes enchufables verdes en los bordes.
-        m.box(0, W, 0, D, 0, H, 0xFF22262A)
-        for top in (False, True):
-            z0 = H-14 if top else 0
-            plug_tb(m, 8, W-8, D*0.3, D+8, z0, z0+14, 10, TB_GREEN, top)
-        m.box(4, W-4, D, D+0.3, H*0.5, H*0.8, WHITE)
-        leds(m, 8, H*0.42, D, 4, 7, LED_G, 3, 1.6, vertical=False)
-        m.box(W-22, W-8, D, D+2, H*0.38, H*0.46, TB_GREEN)                      # conector de red
-        din_clip(m, W, H)
     elif fam == 'boxpc':
         # Advantech UNO-2484G: caja de aluminio plateada con aletas y puertos en la cara frontal de E/S.
         m.box(0, W, 0, D-8, 0, H, ALU)
@@ -300,10 +294,10 @@ def build(it):
                 m.cyl_y(cx, cz, 15, 6, 9, BLACK, 24)
                 m.box(cx-4, cx+4, 9, 24, cz-14, cz+14, 0xFF2B2F33)              # maneta
                 m.box(cx-1, cx+1, 24, 24.3, cz+8, cz+13, WHITE)                 # indicador de posición
-    elif fam in ('hmi_ctrl', 'monitor', 'meter'):
+    elif fam in ('monitor', 'meter'):
         style = it.get('style', fam)
         bez = {'meter': 4, 'monitor': 8}.get(fam, 6)
-        bez_col = {'505': 0xFF2E3338, 'easygen': 0xFFD3D7DB, 'flex': 0xFF22262A, 'monitor': ALU, 'meter': PD_BLUE}[style]
+        bez_col = {'monitor': ALU, 'meter': PD_BLUE}[style]
         m.box(0, W, 0, bez, 0, H, bez_col)                                       # marco frontal
         m.box(W*0.06, W*0.94, -D+bez, 0, H*0.06, H*0.94, 0xFF5A6068 if fam != 'meter' else 0xFF2B2F33)  # cuerpo detrás
         if fam == 'monitor':
@@ -314,31 +308,8 @@ def build(it):
             m.box(W*0.07, W*0.74, bez, bez+0.5, H*0.18, H*0.82, LCD)
             for i in range(5): m.box(W*0.1+i*W*0.12, W*0.1+i*W*0.12+W*0.09, bez+0.5, bez+0.6, H*0.4, H*0.75, LCD_D)
             for i in range(4): m.box(W*0.8, W*0.92, bez, bez+2, H*(0.12+i*0.2), H*(0.12+i*0.2)+H*0.13, 0xFF22262A)
-        elif style == '505':
-            # 505: pantalla arriba a la izquierda, teclado numérico a la derecha, teclas de función y paro rojo.
-            m.box(W*0.06, W*0.6, bez, bez+0.5, H*0.5, H*0.9, LCD)
-            for i in range(4): m.box(W*0.08+i*W*0.13, W*0.08+i*W*0.13+W*0.1, bez, bez+2.5, H*0.4, H*0.46, KEY_L)   # softkeys
-            for r in range(4):
-                for c in range(3):
-                    x = W*0.66 + c*W*0.09; z = H*0.38 + r*H*0.13
-                    m.box(x, x+W*0.07, bez, bez+3, z, z+H*0.09, KEY)
-            for i, col in enumerate((0xFF2E9E4D, 0xFF2E9E4D, KEY, KEY, 0xFFE8C21F)):
-                x = W*0.08 + i*W*0.1; m.box(x, x+W*0.08, bez, bez+3, H*0.2, H*0.3, col)
-            m.box(W*0.66, W*0.92, bez, bez+4, H*0.1, H*0.3, LED_R)              # tecla de disparo (trip)
-        elif style == 'easygen':
-            # easYgen-3200: frente gris claro, pantalla azul y softkeys a los dos lados.
-            m.box(W*0.2, W*0.8, bez, bez+0.5, H*0.3, H*0.88, 0xFF2F5C9A)
-            for side in (W*0.08, W*0.84):
-                for r in range(4): m.box(side, side+W*0.08, bez, bez+3, H*0.36+r*H*0.13, H*0.36+r*H*0.13+H*0.09, KEY)
-            for i in range(6):
-                x = W*0.12 + i*W*0.13; m.box(x, x+W*0.1, bez, bez+3, H*0.08, H*0.2, KEY if i not in (0, 5) else (0xFF2E9E4D if i == 0 else LED_R))
-            for i in range(3): m.box(W*0.86+i*W*0.03, W*0.88+i*W*0.03, bez, bez+0.6, H*0.9, H*0.92, LED_G)
         else:
-            # Flex500 / Vertex: pantalla de 8" con teclas bajo la pantalla.
-            m.box(W*0.08, W*0.92, bez, bez+0.5, H*0.3, H*0.92, 0xFF111418)
-            for i in range(8):
-                x = W*0.08 + i*W*0.106; m.box(x, x+W*0.09, bez, bez+2.5, H*0.15, H*0.24, KEY)
-            m.box(W*0.85, W*0.92, bez, bez+0.6, H*0.06, H*0.1, LED_G)
+            raise ValueError(style)
     else:
         raise ValueError(fam)
     return m

@@ -209,9 +209,10 @@ public sealed class PanelScene
         }
 
         // Modelo 3D de la librería de fabricante (paquete .edz), ajustado a la medida del aparato.
-        if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } mesh } item)
+        if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
         {
-            double sx = d.Width / Math.Max(1e-6, item.Width), sz = d.Height / Math.Max(1e-6, item.Height);
+            var (mesh, sx) = MeshFor(d, item, fullMesh);
+            double sz = d.Height / Math.Max(1e-6, item.Height);
             Vector3 M(Vector3 v) => P(d.X + v.X * sx, d.Y + d.Height - v.Z * sz, rail + v.Y / 1000);
             foreach (var (a, b, c, color) in mesh.Triangles) Triangles.Add(new Triangle(M(a), M(b), M(c), color));
             Labels.Add((P(d.X + d.Width / 2, d.Y + d.Height / 2, rail + mesh.Max.Y / 1000 + 0.015), d.Tag));
@@ -271,15 +272,42 @@ public sealed class PanelScene
         Labels.Add((P(d.X + d.Width / 2, d.Y + d.Height / 2, rail + depth + 0.015), d.Tag));
     }
 
+    /// <summary>
+    /// Malla que toca a un aparato y su escala a lo ancho. Si el aparato es un módulo de un equipo de varios
+    /// (TPS-A de un ProTech-TPS de tres, con un tercio del ancho), se dibuja solo su trozo del modelo, sin estirar.
+    /// </summary>
+    internal static (DeviceMesh Mesh, double ScaleX) MeshFor(PanelDevice d, CatalogItem item, DeviceMesh mesh)
+    {
+        var ratio = item.Width / Math.Max(1e-6, d.Width);
+        var n = (int)Math.Round(ratio);
+        if (n >= 2 && Math.Abs(ratio - n) < 0.02 && ModuleIndex(d.Tag) is { } k && k < n)
+        {
+            var w = (float)(item.Width / n);
+            return (mesh.SliceX(k * w, (k + 1) * w), 1);
+        }
+        return (mesh, d.Width / Math.Max(1e-6, item.Width));
+    }
+
+    /// <summary>Posición del módulo por el final de la designación: TPS-A → 0, TPS-B → 1, U3-2 → 1.</summary>
+    private static int? ModuleIndex(string tag)
+    {
+        var i = tag.LastIndexOf('-');
+        if (i < 0 || i == tag.Length - 1) return null;
+        var s = tag[(i + 1)..].Trim().ToUpperInvariant();
+        if (s.Length == 1 && s[0] is >= 'A' and <= 'H') return s[0] - 'A';
+        return int.TryParse(s, out var v) && v >= 1 ? v - 1 : null;
+    }
+
     private void DoorDevice(Basis door, PanelDevice d, double H)
     {
         var model = DeviceLibrary.Get(d.Kind);
         double cx = (d.X + d.Width / 2) / 1000, cz = H - (d.Y + d.Height / 2) / 1000;
         double r = d.Width / 2000;
-        if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } mesh } item)
+        if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
         {
             // En la puerta: Y = 0 en la cara exterior (lo positivo sobresale, lo negativo queda dentro).
-            double sx = d.Width / Math.Max(1e-6, item.Width), sz = d.Height / Math.Max(1e-6, item.Height);
+            var (mesh, sx) = MeshFor(d, item, fullMesh);
+            double sz = d.Height / Math.Max(1e-6, item.Height);
             Vector3 M(Vector3 v) => door.At((d.X + v.X * sx) / 1000, 0.02 + v.Y / 1000, H - (d.Y + d.Height - v.Z * sz) / 1000);
             foreach (var (a, b, c, color) in mesh.Triangles) Triangles.Add(new Triangle(M(a), M(b), M(c), color));
             Labels.Add((door.At(cx, 0.03 + Math.Max(0, mesh.Max.Y) / 1000, cz - d.Height / 2000 - 0.012), d.Tag));
