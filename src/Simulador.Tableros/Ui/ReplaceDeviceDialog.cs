@@ -131,6 +131,7 @@ internal sealed class ReplaceDeviceDialog : Window
         if (it is null)
         {
             _info.Text = "Nada coincide. Prueba con menos palabras, quita «Solo …» o importa la librería del fabricante.";
+            _render.Cancel();
             _preview.Source = null;
             return;
         }
@@ -145,8 +146,6 @@ internal sealed class ReplaceDeviceDialog : Window
 
     private void Render(CatalogItem it)
     {
-        var bmp = _render.Show(PanelScene.Device(ModelPreview.DeviceOf(it)));
-        _preview.Source = null;
-        _preview.Source = bmp;
+        _ = _render.ShowAsync(_preview, it, () => PanelScene.Device(ModelPreview.DeviceOf(it)));
     }
 }

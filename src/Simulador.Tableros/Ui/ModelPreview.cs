@@ -49,8 +49,51 @@ internal sealed class ModelPreview
         }
     }
 
-    /// <summary>Dibuja una escena del tablero (metros, frente hacia −Y) encuadrada. Devuelve siempre el mismo mapa de bits.</summary>
-    public WriteableBitmap Show(PanelScene scene)
+    private readonly object _gate = new();
+    private readonly Dictionary<object, uint[]> _cache = [];
+    private readonly Queue<object> _cacheOrder = new();
+    private int _version;
+
+    /// <summary>
+    /// Pone en <paramref name="target"/> la vista previa de <paramref name="key"/>. La escena se construye y se dibuja en
+    /// segundo plano (los modelos de fabricante pueden tener muchos triángulos) y se guarda para la próxima vez; si
+    /// mientras tanto se ha pedido otra, esta se descarta. La interfaz nunca espera.
+    /// </summary>
+    public async Task ShowAsync(Avalonia.Controls.Image target, object key, Func<PanelScene> build)
+    {
+        var version = ++_version;
+        uint[]? pixels;
+        lock (_gate) _cache.TryGetValue(key, out pixels);
+        if (pixels is null)
+        {
+            try
+            {
+                pixels = await Task.Run(() =>
+                {
+                    if (version != _version) return null;
+                    var scene = build();
+                    lock (_gate) return Draw(scene);
+                });
+            }
+            catch { pixels = null; }
+            if (pixels is null) return;
+            lock (_gate)
+            {
+                _cache[key] = pixels;
+                _cacheOrder.Enqueue(key);
+                while (_cacheOrder.Count > 120) _cache.Remove(_cacheOrder.Dequeue());
+            }
+        }
+        if (version != _version) return;
+        target.Source = null;
+        target.Source = Copy(pixels);
+    }
+
+    /// <summary>Descarta la vista previa que se esté dibujando (no hay nada que enseñar).</summary>
+    public void Cancel() => _version++;
+
+    /// <summary>Dibuja una escena del tablero (metros, frente hacia −Y) encuadrada. Se puede llamar fuera del hilo de la interfaz.</summary>
+    private uint[] Draw(PanelScene scene)
     {
         var (min, max) = (scene.Min, scene.Max);
         var cam = new OrbitCamera { Yaw = -62, Pitch = 18, FieldOfView = 30, MinPitch = -60, Target = (min + max) / 2 };
@@ -60,15 +103,15 @@ internal sealed class ModelPreview
         foreach (var t in scene.Triangles) _ras.DrawTriangle(t);
         foreach (var (a, b, c, width) in scene.Lines) _ras.DrawLine(a, b, c, depthTest: true, width: width);
         _ras.End();
-        return Copy();
+        return (uint[])_ras.Pixels.Clone();
     }
 
-    private WriteableBitmap Copy()
+    private WriteableBitmap Copy(uint[] pixels)
     {
         _bitmap ??= new WriteableBitmap(new PixelSize(_w, _h), new Avalonia.Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         using (var fb = _bitmap.Lock())
         {
-            var bytes = MemoryMarshal.AsBytes(_ras.Pixels.AsSpan());
+            var bytes = MemoryMarshal.AsBytes(pixels.AsSpan());
             for (var y = 0; y < _h; y++)
                 unsafe
                 {
