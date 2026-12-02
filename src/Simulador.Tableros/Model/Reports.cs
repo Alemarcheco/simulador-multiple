@@ -42,14 +42,17 @@ public static class Reports
         if (e.Plinth)
             rows.Add(("Envolvente", 1, "ud", $"Zócalo de 100 mm para {N(e.Width)}×{N(e.Depth)} mm", "", ""));
         rows.Add(("Envolvente", e.DoubleFront ? 2 : 1, "ud", $"Placa de montaje galvanizada {N(e.PlateWidth)}×{N(e.PlateHeight)} mm", "", ""));
-        if (e.FanFlow > 0)
+        if (e.FanFlow > 0 && !doc.Devices.Any(d => d.AirFlow > 0 && d.Location != DeviceLocation.Field))
             rows.Add(("Envolvente", 1, "ud", $"Ventilador con filtro {N(e.FanFlow)} m³/h y rejilla de salida", "", ""));
 
         foreach (var g in doc.Devices.Where(d => d.Location != DeviceLocation.Field && d.Kind != "regleta")
                      .GroupBy(d => (d.Description, d.Reference))
                      .OrderBy(g => SchematicImport.Order(g.First().Kind)).ThenBy(g => g.First().Tag, TagComparer.Instance))
         {
-            var group = g.First().Location == DeviceLocation.Door ? "Puerta" : "Aparamenta";
+            var first = g.First();
+            var group = DeviceLibrary.IsEnclosureAccessory(first.Kind)
+                ? (first.Kind == "prensaestopas" ? "Entrada de cables" : "Ventilación")
+                : first.Location == DeviceLocation.Door ? "Puerta" : "Aparamenta";
             rows.Add((group, g.Count(), "ud", g.Key.Description, string.Join(", ", g.Select(d => d.Tag).OrderBy(t => t, TagComparer.Instance)), g.Key.Reference));
             foreach (var acc in g.SelectMany(d => d.Accessories).GroupBy(a => a))
                 rows.Add((group, acc.Count(), "ud", acc.Key, string.Join(", ", g.Select(d => d.Tag)), ""));
@@ -79,8 +82,16 @@ public static class Reports
         // Carril y canaletas (barras de 2 m).
         if (doc.Rails.Count > 0)
             rows.Add(("Montaje", Math.Round(doc.Rails.Sum(r => r.Length) / 1000, 2), "m", "Carril DIN simétrico 35×7,5 mm perforado", "", ""));
-        foreach (var g in doc.Ducts.GroupBy(k => (k.Width, k.Depth)))
-            rows.Add(("Montaje", Math.Round(g.Sum(k => k.Length) / 1000, 2), "m", $"Canaleta ranurada gris {N(g.Key.Width)}×{N(g.Key.Depth)} mm con tapa", "", ""));
+        foreach (var g in doc.Ducts.GroupBy(k => (k.Width, k.Depth, k.Reference, k.Style)))
+        {
+            var model = DuctCatalog.Find(g.Key.Reference);
+            var what = g.Key.Style switch
+            {
+                DuctStyle.BandejaRejilla or DuctStyle.BandejaPerforada => $"{DuctModel.StyleName(g.Key.Style)} {N(g.Key.Width)}×{N(g.Key.Depth)} mm",
+                _ => $"{DuctModel.StyleName(g.Key.Style)}{(model is null ? " gris" : "")} {N(g.Key.Width)}×{N(g.Key.Depth)} mm con tapa",
+            };
+            rows.Add(("Montaje", Math.Round(g.Sum(k => k.Length) / 1000, 2), "m", what, "", model?.FullReference ?? ""));
+        }
 
         // Conductores (+10 % de recortes).
         foreach (var g in doc.Wires.GroupBy(w => (w.Section, w.Color)).OrderByDescending(g => g.Key.Section))
@@ -91,8 +102,9 @@ public static class Reports
             rows.Add(("Cableado", 2 * doc.Wires.Count, "ud", "Marcador de hilo (número de potencial)", "", ""));
         foreach (var c in doc.Cables)
             rows.Add(("Cables de campo", 1, "ud", $"Manguera {c.Designation} mm² hacia {c.Target} (longitud según obra)", c.Tag, ""));
-        if (doc.Cables.Count > 0)
-            rows.Add(("Cables de campo", doc.Cables.Count, "ud", "Prensaestopas para la entrada de cables", "", ""));
+        var glands = doc.Devices.Count(d => d.Kind == "prensaestopas" && d.Location != DeviceLocation.Field);
+        if (doc.Cables.Count > glands)
+            rows.Add(("Cables de campo", doc.Cables.Count - glands, "ud", glands == 0 ? "Prensaestopas para la entrada de cables" : "Prensaestopas que faltan por colocar (uno por cable de campo)", "", ""));
 
         var table = rows.Select((r, i) => (IReadOnlyList<string>)[(i + 1).ToString(), r.Group, N(r.Qty), r.Unit, r.Desc, r.Tags, r.Ref]).ToList();
         return new ReportTable("Lista de materiales", ["Pos.", "Grupo", "Cant.", "Ud.", "Descripción", "Designaciones", "Referencia"], table);

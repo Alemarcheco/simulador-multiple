@@ -15,7 +15,7 @@ namespace Simulador.Tableros.Ui;
 /// </summary>
 internal sealed class PanelCanvas : Control
 {
-    public enum Mode { Plate, Door }
+    public enum Mode { Plate, Door, Faces }
 
     private readonly Mode _mode;
     private PanelDocument _doc = new();
@@ -66,6 +66,37 @@ internal sealed class PanelCanvas : Control
 
     /// <summary>Origen de la placa dentro de la envolvente (la puerta usa el de la envolvente).</summary>
     private double OffX => _mode == Mode.Plate ? _doc.Enclosure.PlateLeft : 0;
+    // Desarrollo de la caja (modo Faces): separación entre caras y origen de cada una, en mm.
+    private const double FaceGap = 40;
+
+    /// <summary>Esquina superior izquierda de cada cara en el desarrollo: lateral izq. | frente | lateral der., techo arriba y suelo abajo.</summary>
+    private (double X, double Y) FaceOrigin(DeviceLocation face)
+    {
+        var e = _doc.Enclosure;
+        double D = e.Depth, W = e.Width, H = e.Height;
+        return face switch
+        {
+            DeviceLocation.Roof => (D + FaceGap, 0),
+            DeviceLocation.Floor => (D + FaceGap, D + FaceGap + H + FaceGap),
+            DeviceLocation.LeftSide => (0, D + FaceGap),
+            DeviceLocation.RightSide => (D + FaceGap + W + FaceGap, D + FaceGap),
+            _ => (D + FaceGap, D + FaceGap),
+        };
+    }
+
+    private static readonly DeviceLocation[] WallFaces = [DeviceLocation.Roof, DeviceLocation.Floor, DeviceLocation.LeftSide, DeviceLocation.RightSide];
+
+    /// <summary>Cara del desarrollo que contiene el punto (mm del desarrollo), o null.</summary>
+    private DeviceLocation? FaceAt(double x, double y)
+    {
+        foreach (var f in WallFaces)
+        {
+            var (ox, oy) = FaceOrigin(f);
+            var (w, h) = f.FaceSize(_doc.Enclosure);
+            if (x >= ox && x <= ox + w && y >= oy && y <= oy + h) return f;
+        }
+        return null;
+    }
     private double OffY => _mode == Mode.Plate ? _doc.Enclosure.PlateTop : 0;
 
     private Point ToPx(double xmm, double ymm) => new(_ox + (xmm + OffX) * _scale, _oy + (ymm + OffY) * _scale);
@@ -76,6 +107,14 @@ internal sealed class PanelCanvas : Control
     {
         if (_userZoom || Bounds.Width < 10) return;
         var e = _doc.Enclosure;
+        if (_mode == Mode.Faces)
+        {
+            double fw = 2 * e.Depth + e.Width + 2 * FaceGap + 40, fh = 2 * e.Depth + e.Height + 2 * FaceGap + 40;
+            _scale = Math.Min(Bounds.Width / fw, Bounds.Height / fh);
+            _ox = (Bounds.Width - (fw - 40) * _scale) / 2;
+            _oy = (Bounds.Height - (fh - 40) * _scale) / 2;
+            return;
+        }
         // En la placa se deja sitio a la derecha para los aparatos aún sin colocar.
         var extraRight = _mode == Mode.Plate && _doc.PlateOf(Rear).Any(d => d.X > e.PlateWidth) ? _doc.PlateOf(Rear).Max(d => d.X + d.Width) - e.PlateWidth + 20 : 0;
         double w = e.Width + extraRight + 60, h = e.Height + 60;
@@ -102,6 +141,11 @@ internal sealed class PanelCanvas : Control
         AutoFit();
         ctx.FillRectangle(Paper, new Rect(Bounds.Size));
         var e = _doc.Enclosure;
+        if (_mode == Mode.Faces)
+        {
+            RenderFaces(ctx);
+            return;
+        }
         // Envolvente (vista frontal sin puerta, o la puerta).
         var outer = new Rect(new Point(_ox, _oy), new Size(e.Width * _scale, e.Height * _scale));
         ctx.DrawRectangle(EnclosureFill, new Pen(Brushes.DimGray, 2), outer, 4, 4);
@@ -127,21 +171,31 @@ internal sealed class PanelCanvas : Control
         foreach (var k in _doc.DuctsOf(Rear))
         {
             var rect = R(k.X, k.Y, k.W, k.H);
-            ctx.DrawRectangle(DuctFill, Selected == k ? SelectPen : Thin, rect);
+            var tray = k.Style is DuctStyle.BandejaRejilla or DuctStyle.BandejaPerforada;
+            var slotPen = k.Color is { } sc ? new Pen(Brush(AccessoryMeshes.Shade(sc, 0.6)), 1) : DuctSlot;
+            ctx.DrawRectangle(k.Color is { } kc ? Brush(kc) : DuctFill, Selected == k ? SelectPen : Thin, rect);
+            if (tray)
+            {
+                // Bandeja: varillas transversales (rejilla) o agujeros (perforada), sin ranuras de dedos.
+                var pen = new Pen(Brush(0xFF6E757C), k.Style == DuctStyle.BandejaRejilla ? 1.5 : 3);
+                for (var a = 25.0; a < k.Length; a += k.Style == DuctStyle.BandejaRejilla ? 50 : 25)
+                    if (k.Vertical) ctx.DrawLine(pen, ToPx(k.X + 3, k.Y + a), ToPx(k.X + k.Width - 3, k.Y + a));
+                    else ctx.DrawLine(pen, ToPx(k.X + a, k.Y + 3), ToPx(k.X + a, k.Y + k.Width - 3));
+            }
             // Ranuras de la canaleta.
-            if (_scale > 0.4)
+            else if (_scale > 0.4 && k.Style != DuctStyle.Cerrada)
             {
                 if (k.Vertical)
                     for (var y = k.Y + 8; y < k.Y + k.Length - 4; y += 12)
                     {
-                        ctx.DrawLine(DuctSlot, ToPx(k.X + 3, y), ToPx(k.X + 10, y));
-                        ctx.DrawLine(DuctSlot, ToPx(k.X + k.Width - 10, y), ToPx(k.X + k.Width - 3, y));
+                        ctx.DrawLine(slotPen, ToPx(k.X + 3, y), ToPx(k.X + 10, y));
+                        ctx.DrawLine(slotPen, ToPx(k.X + k.Width - 10, y), ToPx(k.X + k.Width - 3, y));
                     }
                 else
                     for (var x = k.X + 8; x < k.X + k.Length - 4; x += 12)
                     {
-                        ctx.DrawLine(DuctSlot, ToPx(x, k.Y + 3), ToPx(x, k.Y + 10));
-                        ctx.DrawLine(DuctSlot, ToPx(x, k.Y + k.Width - 10), ToPx(x, k.Y + k.Width - 3));
+                        ctx.DrawLine(slotPen, ToPx(x, k.Y + 3), ToPx(x, k.Y + 10));
+                        ctx.DrawLine(slotPen, ToPx(x, k.Y + k.Width - 10), ToPx(x, k.Y + k.Width - 3));
                     }
             }
         }
@@ -189,8 +243,90 @@ internal sealed class PanelCanvas : Control
         foreach (var d in _doc.DoorOf(Rear)) DrawDevice(ctx, d);
     }
 
+    private static readonly IPen Dashed = new Pen(Brushes.DimGray, 1.5, new DashStyle([4, 3], 0));
+
+    /// <summary>Desarrollo de la caja: techo arriba, suelo abajo, laterales a los lados y el frente (puerta) en medio, de referencia.</summary>
+    private void RenderFaces(DrawingContext ctx)
+    {
+        var e = _doc.Enclosure;
+        // Frente de referencia: la puerta con lo que lleva, en tenue.
+        var (fx, fy) = FaceOrigin(DeviceLocation.Door);
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(70, 0xD5, 0xD8, 0xD4)), Dashed, R(fx, fy, e.Width, e.Height), 4, 4);
+        foreach (var d in _doc.DoorOf(false))
+            ctx.DrawRectangle(Ghost, null, R(fx + d.X, fy + d.Y, d.Width, d.Height), 2, 2);
+        DrawText(ctx, "Frente: lo de la puerta se coloca en la pestaña Puerta", ToPx(fx + 10, fy + e.Height / 2), 11, Brushes.DimGray);
+        foreach (var f in WallFaces)
+        {
+            var (ox, oy) = FaceOrigin(f);
+            var (w, h) = f.FaceSize(e);
+            ctx.DrawRectangle(EnclosureFill, new Pen(Brushes.DimGray, 2), R(ox, oy, w, h), 3, 3);
+            var hint = f switch
+            {
+                DeviceLocation.Roof => "Techo (visto desde arriba; abajo el frente)",
+                DeviceLocation.Floor => "Suelo (visto desde abajo; arriba el frente)",
+                DeviceLocation.LeftSide => "Lateral izq. (frente a la derecha)",
+                _ => "Lateral der. (frente a la izquierda)",
+            };
+            // El nombre de la cara va fuera, en el hueco entre caras (el del techo debajo de él).
+            var at = f == DeviceLocation.Roof ? ToPx(ox, oy + h) + new Point(2, 2) : ToPx(ox, oy) + new Point(2, -15);
+            DrawText(ctx, hint, at, 10, Brushes.DimGray);
+            foreach (var d in _doc.OnWall(f)) DrawAccessory(ctx, d, R(ox + d.X, oy + d.Y, d.Width, d.Height));
+        }
+        DrawText(ctx, $"Desarrollo de la caja {e.Width:0} × {e.Height:0} × {e.Depth:0} mm · arrastra los prensaestopas, ventiladores y rejillas de una cara a otra",
+            ToPx(0, 2 * e.Depth + e.Height + 2 * FaceGap) + new Point(0, 6), 11, Brushes.DimGray);
+    }
+
+    /// <summary>Accesorio de la envolvente visto de frente: ventilador o filtro (marco y lamas), rejilla o prensaestopas.</summary>
+    private void DrawAccessory(DrawingContext ctx, PanelDevice d, Rect rect)
+    {
+        var model = DeviceLibrary.Get(d.Kind);
+        if (d.Kind == "prensaestopas")
+        {
+            var c = rect.Center;
+            var r = Math.Min(rect.Width, rect.Height) / 2;
+            var metal = d.Description.Contains("metál", StringComparison.OrdinalIgnoreCase) || d.Description.Contains("latón", StringComparison.OrdinalIgnoreCase);
+            var body = Brush(metal ? AccessoryMeshes.Nickel : model.Body);
+            var hex = new StreamGeometry();
+            using (var g = hex.Open())
+            {
+                for (var i = 0; i < 6; i++)
+                {
+                    var a = Math.PI / 6 + i * Math.PI / 3;
+                    var p = new Point(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a));
+                    if (i == 0) g.BeginFigure(p, true); else g.LineTo(p);
+                }
+                g.EndFigure(true);
+            }
+            ctx.DrawGeometry(body, Thin, hex);
+            ctx.DrawEllipse(Brush(AccessoryMeshes.Shade(metal ? AccessoryMeshes.Nickel : model.Body, 0.85)), Thin, c, r * 0.7, r * 0.7);
+            ctx.DrawEllipse(Brush(0xFF1E2124), null, c, r * 0.32, r * 0.32);
+            if (_scale > 0.9) DrawText(ctx, d.Tag, new Point(c.X, rect.Bottom + 1), 9, Brushes.Black, center: true);
+        }
+        else
+        {
+            ctx.DrawRectangle(Brush(model.Body), Thin, rect, 2, 2);
+            var inner = rect.Deflate(Math.Min(rect.Width, rect.Height) * 0.1);
+            ctx.FillRectangle(Brush(d.Kind == "rejilla" ? 0xFF2B2F33 : 0xFFE9E6DA), inner);
+            var n = Math.Max(3, (int)(inner.Height / 6));
+            for (var i = 0; i < n; i++)
+            {
+                var y = inner.Top + (i + 0.5) * inner.Height / n;
+                ctx.DrawLine(new Pen(Brush(0xFF8A8F94), Math.Max(1, inner.Height / n * 0.45)), new Point(inner.Left, y), new Point(inner.Right, y));
+            }
+            var label = d.Kind == "ventilador" ? $"{d.Tag} ↑{d.AirFlow:0} m³/h" : d.Tag;
+            DrawText(ctx, label, new Point(rect.Center.X, rect.Bottom + 2), 10, Brushes.Black, center: true, bold: true);
+        }
+        if (_problemTags.Contains(d.Tag)) ctx.DrawRectangle(null, ErrorPen, rect.Inflate(3));
+        if (Selected == d) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
+    }
+
     private void DrawDevice(DrawingContext ctx, PanelDevice d)
     {
+        if (DeviceLibrary.IsEnclosureAccessory(d.Kind))
+        {
+            DrawAccessory(ctx, d, R(d.X, d.Y, d.Width, d.Height));
+            return;
+        }
         var model = DeviceLibrary.Get(d.Kind);
         var rect = R(d.X, d.Y, d.Width, d.Height);
         var body = Brush(model.Body);
@@ -302,6 +438,15 @@ internal sealed class PanelCanvas : Control
 
     private object? HitTest(double x, double y)
     {
+        if (_mode == Mode.Faces)
+        {
+            foreach (var d in _doc.OnWalls.Reverse())
+            {
+                var (ox, oy) = FaceOrigin(d.Location);
+                if (x >= ox + d.X && x <= ox + d.X + d.Width && y >= oy + d.Y && y <= oy + d.Y + d.Height) return d;
+            }
+            return null;
+        }
         var devices = _mode == Mode.Plate ? _doc.PlateOf(Rear) : _doc.DoorOf(Rear);
         foreach (var d in devices.Reverse())
             if (x >= d.X && x <= d.X + d.Width && y >= d.Y && y <= d.Y + d.Height) return d;
@@ -330,11 +475,17 @@ internal sealed class PanelCanvas : Control
         if (hit is not null)
         {
             var (ix, iy) = Position(hit);
+            if (_mode == Mode.Faces && hit is PanelDevice wd)
+            {
+                var (fox, foy) = FaceOrigin(wd.Location);
+                (ix, iy) = (ix + fox, iy + foy);
+            }
             _drag = (hit, x - ix, y - iy, ix, iy);
             _moved = false;
             e.Pointer.Capture(this);
             Hint?.Invoke(hit switch
             {
+                PanelDevice d when DeviceLibrary.IsEnclosureAccessory(d.Kind) => $"{d.Tag}: {d.Description}. Arrastra para moverlo{(_mode == Mode.Faces ? "; puedes llevarlo a otra cara" : "")}.",
                 PanelDevice d => $"{d.Tag}: {d.Description}. Arrastra para moverlo; se ajusta solo al carril y a los aparatos vecinos.",
                 DinRail => "Carril DIN de 35 mm. Arrastra para moverlo; cambia su largo en Propiedades.",
                 Duct => "Canaleta. Arrastra para moverla; cambia sus medidas en Propiedades.",
@@ -369,6 +520,16 @@ internal sealed class PanelCanvas : Control
         double nx = x - drag.Dx, ny = y - drag.Dy;
         switch (drag.Item)
         {
+            case PanelDevice d when _mode == Mode.Faces:
+            {
+                // Se puede pasar de una cara a otra: manda la cara donde cae el centro.
+                var face = FaceAt(nx + d.Width / 2, ny + d.Height / 2) ?? d.Location;
+                var (fox, foy) = FaceOrigin(face);
+                d.Location = face;
+                d.X = Math.Round(nx - fox);
+                d.Y = Math.Round(ny - foy);
+                break;
+            }
             case PanelDevice d:
                 (d.X, d.Y) = Snap(d, nx, ny);
                 break;

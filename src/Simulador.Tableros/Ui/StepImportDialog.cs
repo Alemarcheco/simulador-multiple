@@ -122,7 +122,7 @@ internal sealed class StepImportDialog : Window
         Render();
     }
 
-    private bool IsDoor => DeviceLibrary.Get(_c.Kind).Location == DeviceLocation.Door;
+    private bool IsDoor => DeviceLibrary.Get(_c.Kind).Location is DeviceLocation.Door || DeviceLibrary.Get(_c.Kind).Location.IsWall();
 
     private StepDialogResult Finish(StepDialogResult r)
     {

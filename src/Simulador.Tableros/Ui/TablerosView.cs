@@ -22,6 +22,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private readonly IModuleHost _host;
     private readonly PanelCanvas _plate = new(PanelCanvas.Mode.Plate);
     private readonly PanelCanvas _door = new(PanelCanvas.Mode.Door);
+    private readonly PanelCanvas _faces = new(PanelCanvas.Mode.Faces);
     private readonly Panel3DView _view3d = new();
     private readonly PropertiesPanel _props = new();
     private readonly TabControl _tabs = new();
@@ -59,13 +60,15 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }));
         _doc = PanelBuilder.Examples[0].Create();
 
-        _plate.SelectionChanged += () => OnSelection(_plate);
-        _door.SelectionChanged += () => OnSelection(_door);
-        _plate.Modified += Commit;
-        _door.Modified += Commit;
-        _plate.Hint += t => _host.SetStatus(t);
-        _door.Hint += t => _host.SetStatus(t);
+        foreach (var c in Canvases)
+        {
+            var canvas = c;
+            canvas.SelectionChanged += () => OnSelection(canvas);
+            canvas.Modified += Commit;
+            canvas.Hint += t => _host.SetStatus(t);
+        }
         _props.Changed += Commit;
+        _props.PlaceRequested += d => AutoLayout.PlaceAccessory(_doc, d);
         _props.ArrangeRequested += () => { AutoLayout.Arrange(_doc, chooseEnclosure: false); Commit("Redistribuir"); };
         _props.SmallestOfBrandRequested += () =>
         {
@@ -73,6 +76,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             PanelBuilder.SuggestFan(_doc);
             _plate.Fit();
             _door.Fit();
+            _faces.Fit();
             var e = _doc.Enclosure;
             Commit(e.Reference is not null
                 ? $"Armario elegido: {e.Brand} {e.Reference} ({e.Height:0} × {e.Width:0} × {e.Depth:0} mm){(fits ? "" : " — ni el más grande alcanza")}"
@@ -85,6 +89,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             if (!_doc.Enclosure.DoubleFront) _rearSide.IsChecked = false;
             _plate.Fit();
             _door.Fit();
+            _faces.Fit();
             Commit(_doc.Enclosure.DoubleFront ? "Doble frente: aparatos repartidos entre la cara delantera y la trasera (botón «↻ Cara» para cambiar)" : "Una sola cara");
         };
         _showWires.IsCheckedChanged += (_, _) => { _plate.ShowWires = _showWires.IsChecked == true; _plate.InvalidateVisual(); };
@@ -103,13 +108,14 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         {
             new TabItem { Header = "Placa de montaje", Content = _plate },
             new TabItem { Header = "Puerta", Content = _door },
+            new TabItem { Header = "Techo, suelo y laterales", Content = _faces },
             new TabItem { Header = "Vista 3D", Content = Build3DTab() },
             new TabItem { Header = "Cableado", Content = _wireTab },
             new TabItem { Header = "Bornes y cables", Content = _terminalTab },
             new TabItem { Header = "Materiales", Content = _bomTab },
             new TabItem { Header = "Comprobaciones", Content = _checksTab },
         };
-        _tabs.SelectionChanged += (_, _) => { if (_tabs.SelectedIndex == 2) _view3d.InvalidateVisual(); };
+        _tabs.SelectionChanged += (_, _) => { if (_tabs.SelectedIndex == View3DTabIndex) _view3d.InvalidateVisual(); };
         Children.Add(_tabs);
 
         Refresh(resetHistory: true);
@@ -131,7 +137,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
         var add = new Button { Content = "🧩 Añadir aparato ▾", Margin = new Thickness(0, 0, 4, 0) };
         var flyout = new MenuFlyout();
-        foreach (var group in DeviceLibrary.Placeable.GroupBy(m => m.Location))
+        foreach (var group in DeviceLibrary.Placeable.Where(m => !DeviceLibrary.IsEnclosureAccessory(m.Kind)).GroupBy(m => m.Location))
             foreach (var m in group)
             {
                 var item = new MenuItem { Header = (m.Location == DeviceLocation.Door ? "Puerta · " : "Placa · ") + m.Name };
@@ -144,6 +150,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         add.Flyout = flyout;
         ToolTip.SetTip(add, "Añade un aparato genérico en el primer hueco libre del carril (o de la puerta).");
         bar.Children.Add(add);
+        bar.Children.Add(BuildAccessoryButton());
         B("➖ Carril DIN", "Añade un carril DIN de 35 mm", AddRail);
         B("▭ Canaleta H", "Añade una canaleta horizontal de 40×60", () => AddDuct(false));
         B("▯ Canaleta V", "Añade una canaleta vertical de 40×60", () => AddDuct(true));
@@ -155,6 +162,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             PanelBuilder.SuggestFan(_doc);
             _plate.Fit();
             _door.Fit();
+            _faces.Fit();
             Commit("Distribuir automáticamente");
         });
         B("🔄 Actualizar desde el esquema", "Vuelve a leer el esquema abierto en Instalaciones eléctricas y añade o quita aparatos sin mover los que ya están", UpdateFromOpenSchematic);
@@ -163,7 +171,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _rearSide.IsCheckedChanged += (_, _) => { _plate.Select(null, notify: false); _door.Select(null, notify: false); Refresh(); _plate.Fit(); _door.Fit(); };
         bar.Children.Add(_showWires);
         ToolTip.SetTip(_showWires, "Dibuja el recorrido de los hilos por las canaletas");
-        B("⤢ Ajustar", "Encuadra la vista", () => { _plate.Fit(); _door.Fit(); _view3d.ResetView(); });
+        B("⤢ Ajustar", "Encuadra la vista", () => { foreach (var c in Canvases) c.Fit(); _view3d.ResetView(); });
         return bar;
     }
 
@@ -224,7 +232,12 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         yield return new MenuCommand("Borrar", DeleteSelected) { Menu = MenuNames.Edit, Shortcut = "Supr", SeparatorBefore = true };
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
-        yield return new MenuCommand("Ajustar a la ventana", () => { _plate.Fit(); _door.Fit(); _view3d.ResetView(); }) { Menu = MenuNames.View };
+        yield return new MenuCommand("Poner prensaestopas y ventilación", () => Commit(PanelBuilder.AddEnclosureAccessories(_doc)))
+        {
+            Menu = MenuNames.Edit,
+            ToolTip = "Un prensaestopas metálico por cable de campo en el suelo, del tamaño del cable; y, si el cálculo de temperatura lo pide, ventilador con filtro abajo en la puerta y filtro de salida arriba",
+        };
+        yield return new MenuCommand("Ajustar a la ventana", () => { foreach (var c in Canvases) c.Fit(); _view3d.ResetView(); }) { Menu = MenuNames.View };
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -240,13 +253,26 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
     // ------------------------------------------------------------------ cambios
 
-    private PanelCanvas ActiveCanvas => _tabs.SelectedIndex == 1 ? _door : _plate;
+    private PanelCanvas ActiveCanvas => _tabs.SelectedIndex switch { 1 => _door, FacesTabIndex => _faces, _ => _plate };
+    private PanelCanvas[] Canvases => [_plate, _door, _faces];
+    private const int FacesTabIndex = 2, View3DTabIndex = 3;
+
+    /// <summary>Pestaña y lienzo donde se edita un aparato según dónde va.</summary>
+    private (int Tab, PanelCanvas Canvas) PlaceOf(PanelDevice d) =>
+        d.Location == DeviceLocation.Door ? (1, _door) : d.Location.IsWall() ? (FacesTabIndex, _faces) : (0, _plate);
+
+    private void ShowDevice(PanelDevice d)
+    {
+        var (tab, canvas) = PlaceOf(d);
+        _tabs.SelectedIndex = tab;
+        canvas.Select(d);
+    }
 
     private void OnSelection(PanelCanvas source)
     {
         _props.Show(_doc, source.Selected);
-        var other = source == _plate ? _door : _plate;
-        if (other.Selected is not null) other.Select(null, notify: false);
+        foreach (var other in Canvases)
+            if (other != source && other.Selected is not null) other.Select(null, notify: false);
     }
 
     /// <summary>Tras un cambio: rehace cableado y listas, y guarda el paso para deshacer.</summary>
@@ -269,10 +295,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _rearSide.IsVisible = _doc.Enclosure.DoubleFront;
         _rearSide.Content = Rear ? "↻ Cara trasera" : "↻ Cara delantera";
         _plate.Rear = _door.Rear = Rear;
-        _plate.Load(_doc, _routes, problems);
-        _door.Load(_doc, _routes, problems);
+        foreach (var c in Canvases) c.Load(_doc, _routes, problems);
         _view3d.Load(_doc, _routes);
-        _props.Show(_doc, _tabs.SelectedIndex == 1 ? _door.Selected : _plate.Selected);
+        _props.Show(_doc, ActiveCanvas.Selected);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
         _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas (incluye 60 mm por punta).");
@@ -289,7 +314,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         var errors = checks.Count(c => c.Level == CheckLevel.Error);
         var warnings = checks.Count(c => c.Level == CheckLevel.Aviso);
         if (_tabs.ItemsSource is TabItem[] items)
-            items[6].Header = errors + warnings == 0 ? "Comprobaciones ✓" : $"Comprobaciones ({errors + warnings})";
+            items[ChecksTabIndex].Header = errors + warnings == 0 ? "Comprobaciones ✓" : $"Comprobaciones ({errors + warnings})";
         if (resetHistory)
         {
             _history.Clear();
@@ -304,8 +329,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _path = path;
         _dirty = false;
         _plate.Select(null);
-        _plate.Fit();
-        _door.Fit();
+        foreach (var c in Canvases) c.Fit();
         _view3d.ResetView();
         Refresh(resetHistory: true);
         _host.SetStatus($"Abierto «{doc.Name}». Mira la Vista 3D y las listas de Cableado y Materiales.");
@@ -342,9 +366,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         d.Rear = Rear;
         _doc.Devices.Add(d);
         AutoLayout.PlaceInFreeSpot(_doc, d);
-        _tabs.SelectedIndex = d.Location == DeviceLocation.Door ? 1 : 0;
         Commit($"Añadido {d.Tag}");
-        (d.Location == DeviceLocation.Door ? _door : _plate).Select(d);
+        ShowDevice(d);
     }
 
     private MenuFlyout? _addFlyout;
@@ -355,10 +378,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     {
         if (_addFlyout is not { } flyout) return;
         while (flyout.Items.Count > _libraryStart) flyout.Items.RemoveAt(flyout.Items.Count - 1);
-        foreach (var brand in ManufacturerCatalog.Brands)
+        foreach (var brand in ManufacturerCatalog.Brands.Where(b => ManufacturerCatalog.OfBrand(b).Any(i => !DeviceLibrary.IsEnclosureAccessory(i.Kind))))
         {
             var sub = new MenuItem { Header = $"Librería {brand}" };
-            foreach (var it in ManufacturerCatalog.OfBrand(brand).OrderBy(i => i.Reference, StringComparer.OrdinalIgnoreCase))
+            foreach (var it in ManufacturerCatalog.OfBrand(brand).Where(i => !DeviceLibrary.IsEnclosureAccessory(i.Kind)).OrderBy(i => i.Reference, StringComparer.OrdinalIgnoreCase))
             {
                 var item = new MenuItem { Header = $"{it.Reference} · {it.Description}{(it.Mesh is null ? "" : "  [3D]")}" };
                 item.Click += (_, _) => AddCatalogDevice(it);
@@ -436,9 +459,75 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         d.Rear = Rear;
         _doc.Devices.Add(d);
         AutoLayout.PlaceInFreeSpot(_doc, d);
-        _tabs.SelectedIndex = d.Location == DeviceLocation.Door ? 1 : 0;
         Commit($"Añadido {d.Tag} ({it.FullReference})");
-        (d.Location == DeviceLocation.Door ? _door : _plate).Select(d);
+        ShowDevice(d);
+    }
+
+    // ------------------------------------------------------------------ accesorios de envolvente
+
+    /// <summary>Botón «Canaletas y accesorios»: canaletas y bandejas, prensaestopas y ventilación, por marca.</summary>
+    private Button BuildAccessoryButton()
+    {
+        var button = new Button { Content = "🌀 Canaletas y accesorios ▾", Margin = new Thickness(0, 0, 4, 0) };
+        ToolTip.SetTip(button, "Canaletas y bandejas de varias marcas para la placa; prensaestopas para el suelo o el techo; ventiladores con filtro, filtros de salida y rejillas para la puerta o los laterales.");
+        var flyout = new MenuFlyout();
+
+        var ducts = new MenuItem { Header = "Canaletas y bandejas (placa)" };
+        foreach (var brand in DuctCatalog.Brands)
+        {
+            var sub = new MenuItem { Header = brand };
+            foreach (var series in DuctCatalog.All.Where(m => m.Brand == brand).GroupBy(m => m.Series))
+            {
+                var target = series.Count() > 1 && DuctCatalog.All.Count(m => m.Brand == brand) > 8 ? new MenuItem { Header = series.Key } : sub;
+                if (target != sub) sub.Items.Add(target);
+                foreach (var m in series)
+                {
+                    var h = new MenuItem { Header = $"{m.Reference} · {DuctModel.StyleName(m.Style).ToLowerInvariant()} {m.Width:0.#}×{m.Depth:0.#} mm{(m.Verified ? "" : "  (medida típica)")}" };
+                    var vertical = new MenuItem { Header = "Vertical" };
+                    var horizontal = new MenuItem { Header = "Horizontal" };
+                    horizontal.Click += (_, _) => AddDuct(false, m);
+                    vertical.Click += (_, _) => AddDuct(true, m);
+                    h.Items.Add(horizontal);
+                    h.Items.Add(vertical);
+                    target.Items.Add(h);
+                }
+            }
+            ducts.Items.Add(sub);
+        }
+        flyout.Items.Add(ducts);
+
+        MenuItem Group(string header, Func<string, bool> kinds, string[] generic)
+        {
+            var group = new MenuItem { Header = header };
+            foreach (var brand in ManufacturerCatalog.Brands)
+            {
+                var items = ManufacturerCatalog.OfBrand(brand).Where(i => kinds(i.Kind)).ToList();
+                if (items.Count == 0) continue;
+                var sub = new MenuItem { Header = brand };
+                foreach (var it in items)
+                {
+                    var mi = new MenuItem { Header = $"{it.Reference} · {it.Description}{(it.Verified ? "" : "  (medida típica)")}" };
+                    mi.Click += (_, _) => AddCatalogDevice(it);
+                    sub.Items.Add(mi);
+                }
+                group.Items.Add(sub);
+            }
+            foreach (var kind in generic)
+            {
+                var mi = new MenuItem { Header = $"Genérico · {DeviceLibrary.Get(kind).Name}" };
+                mi.Click += (_, _) => AddDevice(kind);
+                group.Items.Add(mi);
+            }
+            return group;
+        }
+        flyout.Items.Add(Group("Prensaestopas (suelo, techo o laterales)", k => k == "prensaestopas", ["prensaestopas"]));
+        flyout.Items.Add(Group("Ventilación (puerta o laterales)", k => k is "ventilador" or "filtro_salida" or "rejilla", ["ventilador", "filtro_salida", "rejilla"]));
+        var auto = new MenuItem { Header = "⚙ Poner prensaestopas y ventilación automáticamente" };
+        auto.Click += (_, _) => Commit(PanelBuilder.AddEnclosureAccessories(_doc));
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(auto);
+        button.Flyout = flyout;
+        return button;
     }
 
     private void AddRail()
@@ -451,15 +540,16 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _plate.Select(rail);
     }
 
-    private void AddDuct(bool vertical)
+    private void AddDuct(bool vertical, DuctModel? model = null)
     {
         var e = _doc.Enclosure;
         var k = vertical
             ? new Duct { Rear = Rear, Vertical = true, X = e.PlateWidth / 2 - 20, Y = 40, Length = e.PlateHeight - 40 }
             : new Duct { Rear = Rear, X = 40, Y = e.PlateHeight / 2, Length = e.PlateWidth - 80 };
+        model?.ApplyTo(k);
         _doc.Ducts.Add(k);
         _tabs.SelectedIndex = 0;
-        Commit("Añadida canaleta");
+        Commit(model is null ? "Añadida canaleta" : $"Añadida {DuctModel.StyleName(model.Style).ToLowerInvariant()} {model.FullReference}");
         _plate.Select(k);
     }
 
@@ -568,7 +658,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }
     }
 
-    private const int ChecksTabIndex = 6;
+    private const int ChecksTabIndex = 7;
 
     private async Task OpenAsync()
     {
@@ -702,8 +792,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             row.Click += (_, _) =>
             {
                 if (c.Tag is null || _doc.FindTag(c.Tag) is not { } d || d.Location == DeviceLocation.Field) return;
-                _tabs.SelectedIndex = d.Location == DeviceLocation.Door ? 1 : 0;
-                (d.Location == DeviceLocation.Door ? _door : _plate).Select(d);
+                ShowDevice(d);
             };
             stack.Children.Add(row);
         }
