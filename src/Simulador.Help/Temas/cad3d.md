@@ -55,6 +55,14 @@ La operación de texto escribe letras con una fuente de Windows. Elige la altura
 - **Usarla en un tablero**: `Guardar como aparato…` la guarda en la librería de **Tableros eléctricos** con su marca, referencia, tipo y la cara que se apoya en la placa (la de abajo o la de atrás). Aparece al momento en `🧩 Añadir aparato › Librería <marca>` con su forma y sus colores.
 - **Pasar el archivo del iPhone al PC**: en la app, *Compartir* → iCloud Drive, correo o AirDrop; o con el cable desde la app *Dispositivos Apple* / iTunes de Windows, en *Archivos*.
 
+## Abrir paquetes EDZ (EPLAN)
+<!-- palabras: edz, eplan, data portal, paquete, librería, libreria, fabricante, modelo 3d, aparato, tablero, abrir -->
+`Abrir EDZ…` (o **Archivo › Abrir paquete EDZ (EPLAN)…**, o **Archivo › Abrir…** eligiendo un `.edz`) muestra el modelo 3D de los paquetes `.edz`: los de **EPLAN Data Portal** y los de la librería de **Tableros eléctricos** (`%AppData%\SimuladorMultiple\Librerias` y la carpeta `Librerias` del programa). Puedes elegir varios a la vez: salen en fila, uno por pieza, con el nombre «marca referencia».
+
+- **Qué se puede abrir**: los modelos en malla (OBJ con colores, STL, PLY, GLB o USDZ) se abren como *Pieza escaneada*, en mm, de pie y con el frente hacia la vista **Frente**. Los que traen un **STEP** se abren con OpenCASCADE.
+- **Editarlos**: en el panel de la derecha puedes escalarlos, recortarlos o girarlos, y añadir agujeros u otras formas. Luego exporta a STL/3MF para imprimir o vuelve a guardarlo con `Guardar como aparato…` (cara de apoyo: la de atrás).
+- **Paquetes que no se abren**: los que solo traen macros 3D de EPLAN (`.ema`) usan un formato cerrado que solo lee EPLAN. Sale un aviso abajo; pide al fabricante el modelo en STEP.
+
 ## Exportar para imprimir: STL, 3MF y STEP
 <!-- palabras: exportar, stl, 3mf, step, imprimir, impresora 3d, cura, prusaslicer, bambu, laminador, slicer, freecad -->
 Están en el menú **Archivo**:

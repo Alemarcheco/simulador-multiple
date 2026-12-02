@@ -94,7 +94,7 @@ Sí, en los editores de esquemas, placas y planos: `Ctrl+Z` deshace y `Ctrl+Y` r
 
 ## ¿Dónde están Nuevo, Abrir, Guardar y los ejemplos?
 <!-- palabras: menu, archivo, editar, ver, herramientas, barra de menus, abrir, guardar, ejemplos, plantillas, exportar -->
-En la **barra de menús** de arriba (Archivo, Editar, Ver, Herramientas, Ayuda). Sus órdenes cambian según la pestaña y la sub-pestaña que estás viendo: en Circuitos › PCB, por ejemplo, Archivo ofrece abrir y guardar placas. Lo que se usa a cada momento (herramientas de dibujo, Simular) sigue en la barra de cada pestaña.
+En la **barra de menús**, justo debajo de la fila de pestañas (Archivo, Editar, Ver, Herramientas, Ayuda). Sus órdenes cambian según la pestaña y la sub-pestaña que estás viendo: en Circuitos › PCB, por ejemplo, Archivo ofrece abrir y guardar placas. Lo que se usa a cada momento (herramientas de dibujo, Simular) sigue en la barra de cada pestaña.
 
 El menú **Ayuda** también abre esta ayuda y la pantalla de **Inicio**.
 
