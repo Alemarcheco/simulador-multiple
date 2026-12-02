@@ -94,6 +94,7 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
             {
                 B("Caja con tapa…", NewEnclosureAsync, "Encapsulado para electrónica: caja, tapa con reborde, postes y ventilación"),
                 B("Caja para placa…", BoxForBoardAsync, "Abre una placa (.placa) del módulo de circuitos y crea una caja a su medida"),
+                B("Abrir EDZ…", () => OpenEdzAsync(newDocument: false), "Paquete .edz de EPLAN o de la librería de Tableros: muestra su modelo 3D para verlo y editarlo"),
                 B("Importar escaneo…", ImportScanAsync, "Pieza escaneada con el móvil (LiDAR o fotos): OBJ, STL, PLY, GLB o USDZ"),
                 B("Guardar como aparato…", SaveAsDeviceAsync, "Guarda la pieza seleccionada en la librería de Tableros eléctricos para usarla en el panel"),
                 new Border { Width = 1, Height = 22, Background = Brushes.Gray, Opacity = 0.4, Margin = new Thickness(4, 0, 10, 6) },
@@ -188,6 +189,10 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         yield return new MenuCommand("Nuevo", () => LoadDocument(new CadDocument { Parts = { new Part { Name = "Pieza 1" } } }, null));
         yield return new MenuCommand("Abrir…", Safe(OpenAsync));
         yield return new MenuCommand("Guardar…", Safe(SaveAsync));
+        yield return new MenuCommand("Abrir paquete EDZ (EPLAN)…", Safe(() => OpenEdzAsync(newDocument: false)))
+        {
+            ToolTip = "Añade el modelo 3D de uno o varios .edz (EPLAN Data Portal o librería de Tableros) para verlo y editarlo",
+        };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(ex => new MenuCommand(ex.Name, () =>
         {
             LoadDocument(ex.Create(_kernel is IExactKernel), null);
@@ -419,9 +424,19 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Abrir diseño 3D",
-            FileTypeFilter = [new FilePickerFileType("Diseño 3D") { Patterns = ["*" + CadDocument.FileExtension] }],
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Diseño 3D o paquete EDZ") { Patterns = ["*" + CadDocument.FileExtension, "*" + EdzReader.Extension] },
+                new FilePickerFileType("Diseño 3D") { Patterns = ["*" + CadDocument.FileExtension] },
+                new FilePickerFileType("Paquete EDZ (EPLAN)") { Patterns = ["*" + EdzReader.Extension] },
+            ],
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        if (EdzReader.IsEdz(path))
+        {
+            await ImportEdzAsync([path], newDocument: true);
+            return;
+        }
         LoadDocument(CadDocument.Load(path), path);
         _host.SetStatus($"Abierto {Path.GetFileName(path)}");
     }
@@ -520,6 +535,122 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
         AddFeature(new StepImportFeature { Name = Path.GetFileNameWithoutExtension(path), FilePath = path });
+    }
+
+    private async Task OpenEdzAsync(bool newDocument)
+    {
+        if (Storage is not { } sp) return;
+        var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Abrir paquetes EDZ",
+            AllowMultiple = true,
+            FileTypeFilter = [new FilePickerFileType("Paquete EDZ (EPLAN)") { Patterns = ["*" + EdzReader.Extension] }, FilePickerFileTypes.All],
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0) await ImportEdzAsync(paths, newDocument);
+    }
+
+    /// <summary>
+    /// Pone el modelo 3D de cada paquete .edz como una pieza (en fila a lo largo de X): las mallas como «Pieza
+    /// escaneada» (se pueden escalar, recortar, combinar y exportar a STL/3MF) y los STEP con OpenCASCADE.
+    /// </summary>
+    private async Task ImportEdzAsync(IReadOnlyList<string> paths, bool newDocument)
+    {
+        if (newDocument)
+        {
+            LoadDocument(new CadDocument { Name = paths.Count == 1 ? Path.GetFileNameWithoutExtension(paths[0]) : "Paquetes EDZ" }, null);
+        }
+        var added = new List<string>();
+        var problems = new List<string>();
+        double x = _doc.Parts.Count == 0 ? 0 : double.NaN;
+        if (double.IsNaN(x))
+        {
+            // Se colocan a la derecha de lo que ya haya.
+            x = 0;
+            foreach (var m in _meshes.Values)
+                if (m is { Vertices.Count: > 0 }) x = Math.Max(x, m.Bounds().Max.X + 20);
+        }
+        int first = _doc.Parts.Count;
+        foreach (var path in paths)
+        {
+            var name = Path.GetFileName(path);
+            _host.SetStatus($"Abriendo {name}…");
+            EdzReader.Contents c;
+            try { c = await Task.Run(() => EdzReader.Inspect(path)); }
+            catch (Exception ex) { problems.Add($"{name}: {ex.Message}"); continue; }
+            var title = c.Title(name);
+            if (c.Meshes.Count > 0)
+            {
+                foreach (var entry in c.Meshes)
+                {
+                    var feature = new ScanFeature
+                    {
+                        Name = c.Meshes.Count == 1 ? title : $"{title} · {Path.GetFileName(entry)}",
+                        FilePath = path,
+                        PackageEntry = entry,
+                        Units = ScanUnits.Milimetros,
+                        // Son modelos de fabricante, no escaneos: no se quitan piezas sueltas (tornillos, bornes) ni se tapan agujeros.
+                        Holes = ScanHoles.Ninguno,
+                        RemovePiecesPercent = 0,
+                        MaxTriangles = 200_000,
+                    };
+                    ScanMesh mesh;
+                    try { mesh = await Task.Run(feature.Process); }
+                    catch (Exception ex) { problems.Add($"{name}: {ex.Message}"); continue; }
+                    var size = mesh.Size;
+                    feature.Position = new Vec3(x + size.X / 2, 0, 0);
+                    x += size.X + 20;
+                    _doc.Parts.Add(new Part
+                    {
+                        Name = feature.Name,
+                        Color = mesh.AverageColor() is { } col ? $"#{col & 0xFFFFFF:X6}" : "#B9C0C7",
+                        Features = { feature },
+                    });
+                    added.Add(feature.Name);
+                }
+            }
+            else if (c.Steps.Count > 0)
+            {
+                if (_kernel is not IExactKernel)
+                {
+                    problems.Add($"{name}: trae el modelo en STEP y abrirlo necesita el motor OpenCASCADE.");
+                    continue;
+                }
+                foreach (var entry in c.Steps)
+                {
+                    string step;
+                    try { step = await Task.Run(() => EdzReader.Extract(path, entry, EdzReader.ExtractFolder(path))); }
+                    catch (Exception ex) { problems.Add($"{name}: {ex.Message}"); continue; }
+                    var featName = c.Steps.Count == 1 ? title : $"{title} · {Path.GetFileName(entry)}";
+                    _doc.Parts.Add(new Part
+                    {
+                        Name = featName,
+                        Color = "#B9C0C7",
+                        Features = { new StepImportFeature { Name = featName, FilePath = step, Position = new Vec3(x, 0, 0) } },
+                    });
+                    x += 200;
+                    added.Add(featName);
+                }
+            }
+            else problems.Add(EdzReader.NoMeshMessage(c, name));
+        }
+
+        RefreshLists();
+        if (_doc.Parts.Count > first)
+        {
+            _parts.SelectedIndex = first;
+            _features.SelectedIndex = 0;
+            OnFeatureSelected();
+        }
+        await RebuildAsync(fit: true);
+        var msg = added.Count switch
+        {
+            0 => "No se abrió ningún modelo 3D.",
+            1 => $"Abierto {added[0]}.",
+            _ => $"Abiertos {added.Count} modelos: {string.Join(", ", added.Take(4))}{(added.Count > 4 ? "…" : "")}.",
+        };
+        if (problems.Count > 0) msg += " " + string.Join(" ", problems);
+        _host.SetStatus(msg);
     }
 
     private async Task ImportScanAsync()

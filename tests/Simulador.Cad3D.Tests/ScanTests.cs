@@ -252,4 +252,63 @@ public class ScanTests
         Assert.Contains("c_FF0000", text);
         Assert.Contains("c_0000FF", text);
     }
+
+    [Fact]
+    public void Edz_se_abre_en_diseno_3d_de_pie_y_en_mm()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Datos", "pieza.usdz");
+        var mesh = new ScanFeature { FilePath = path }.BuildPlacedMesh();
+        var edz = Path.Combine(Path.GetTempPath(), "scan-tests-" + Guid.NewGuid().ToString("N")[..8], EdzWriter.FileName("Mis piezas", "R2"));
+        EdzWriter.Write(edz, mesh, new EdzWriter.Options("Mis piezas", "R2", "Relé", "rele", false, true, MountFace.Abajo));
+
+        var c = EdzReader.Inspect(edz);
+        Assert.Equal("Mis piezas", c.Brand);
+        Assert.Equal("R2", c.Reference);
+        Assert.Single(c.Meshes);
+        // En Tableros: ancho 40, alto 30, fondo 20 → en Diseño 3D X 40, Y (fondo) 20, Z (alto) 30, con colores.
+        var f = new ScanFeature { FilePath = edz, Units = ScanUnits.Milimetros, Holes = ScanHoles.Ninguno, RemovePiecesPercent = 0, MaxTriangles = 0 };
+        var m = f.Process();
+        Assert.Equal(40, m.Size.X, 1);
+        Assert.Equal(20, m.Size.Y, 1);
+        Assert.Equal(30, m.Size.Z, 1);
+        Assert.True(m.HasColors);
+        // ScanReader también lo abre directamente.
+        Assert.True(ScanReader.Read(edz).TriangleCount > 0);
+    }
+
+    [Fact]
+    public void Edz_7z_de_la_libreria_de_tableros()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Datos", "ABB_S201-C6.edz");
+        var c = EdzReader.Inspect(path);
+        Assert.Equal("ABB", c.Brand);
+        Assert.Equal("S201-C6", c.Reference);
+        Assert.NotEmpty(c.Meshes);
+        var m = new ScanFeature { FilePath = path, PackageEntry = c.Meshes[0], Units = ScanUnits.Milimetros, Holes = ScanHoles.Ninguno, RemovePiecesPercent = 0, MaxTriangles = 0 }.Process();
+        Assert.Equal(17.5, m.Size.X, 0);
+        // Cuerpo de 69 mm de fondo más la palanca, que sobresale del frente; 88 mm de alto.
+        Assert.InRange(m.Size.Y, 69, 85);
+        Assert.InRange(m.Size.Z, 87.5, 95);
+        Assert.True(m.Size.Z > m.Size.Y, "de pie: el alto va según Z");
+    }
+
+    [Fact]
+    public void Edz_sin_modelo_explica_por_que()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "scan-tests-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        var edz = Path.Combine(dir, "solo-macro.edz");
+        using (var zip = ZipFile.Open(edz, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(zip.CreateEntry("items/a.xml").Open()))
+                w.Write("<part P_ARTICLE_PARTNR=\"X.Y1\" P_ARTICLE_MANUFACTURER=\"X\" />");
+            zip.CreateEntry("macros/a.ema").Open().Dispose();
+        }
+        var c = EdzReader.Inspect(edz);
+        Assert.Empty(c.Meshes);
+        Assert.True(c.HasEplanMacros);
+        Assert.Equal("Y1", c.Reference);
+        var ex = Assert.Throws<InvalidDataException>(() => EdzReader.ReadMesh(edz));
+        Assert.Contains(".ema", ex.Message);
+    }
 }

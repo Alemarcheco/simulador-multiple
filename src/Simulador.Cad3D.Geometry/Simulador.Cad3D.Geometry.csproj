@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Contorno de las letras para la operación «Texto» (fuentes del sistema). -->
     <PackageReference Include="SkiaSharp" />
+    <!-- Paquetes .edz de EPLAN (7z) o del simulador (ZIP) para abrir su modelo 3D. -->
+    <PackageReference Include="SharpCompress" />
   </ItemGroup>
   <!-- Biblioteca nativa de OpenCASCADE (native/simcad_occt), si se ha compilado e instalado en native/bin. -->
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\bin')">

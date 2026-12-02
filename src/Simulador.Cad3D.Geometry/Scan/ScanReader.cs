@@ -32,6 +32,7 @@ public static class ScanReader
     public static ScanMesh Read(string path, UpAxis up = UpAxis.Automatico)
     {
         if (!File.Exists(path)) throw new FileNotFoundException($"no se encuentra {path}");
+        if (EdzReader.IsEdz(path)) return EdzReader.ReadMesh(path, null, up);
         var ext = Path.GetExtension(path).ToLowerInvariant();
         var dir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
         Func<string, byte[]?> sibling = name =>

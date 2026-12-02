@@ -34,6 +34,8 @@ public sealed class ScanFeature : Feature
 {
     public override string KindName => "Pieza escaneada";
     public string FilePath { get; set; } = "";
+    /// <summary>En un paquete .edz, el modelo de dentro que se usa (vacío = el primero).</summary>
+    public string PackageEntry { get; set; } = "";
 
     public ScanUnits Units { get; set; } = ScanUnits.Automatico;
     public UpAxis Up { get; set; } = UpAxis.Automatico;
@@ -73,7 +75,7 @@ public sealed class ScanFeature : Feature
     private (string ReadKey, string Key) Keys()
     {
         var stamp = File.GetLastWriteTimeUtc(FilePath).Ticks;
-        var readKey = $"{FilePath}|{stamp}|{Up}";
+        var readKey = $"{FilePath}|{PackageEntry}|{stamp}|{Up}";
         return (readKey, FormattableString.Invariant(
             $"{readKey}|{Units}|{Holes}|{TargetSizeX}|{TargetSizeY}|{TargetSizeZ}|{ScalePercent}|{RemovePiecesPercent}|{CutBottom}|{MaxTriangles}|{SmoothPasses}|{AlignToAxes}|{PlaceOnFloor}"));
     }
@@ -102,7 +104,7 @@ public sealed class ScanFeature : Feature
         lock (Gate) ReadCache.TryGetValue(readKey, out raw);
         if (raw is null)
         {
-            raw = ScanReader.Read(FilePath, Up);
+            raw = EdzReader.IsEdz(FilePath) ? EdzReader.ReadMesh(FilePath, PackageEntry, Up) : ScanReader.Read(FilePath, Up);
             lock (Gate)
             {
                 if (ReadCache.Count >= 3) ReadCache.Clear();
