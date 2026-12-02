@@ -121,7 +121,7 @@ public static class AutoLayout
 
     private static bool DoorFits(PanelDocument doc)
     {
-        var door = doc.OnDoor.ToList();
+        var door = doc.OnDoor.Where(d => !DeviceLibrary.IsEnclosureAccessory(d.Kind)).ToList();
         if (door.Count == 0) return true;
         // Filas de puerta (de Ø22 y de controladores grandes) en el 60 % de arriba de la altura.
         var rows = DoorRows(door.OrderBy(d => d.Kind == "controlador" ? 0 : 1).ToList(), doc.Enclosure.LeafWidth);
@@ -228,7 +228,16 @@ public static class AutoLayout
     public static void ArrangeDoor(PanelDocument doc)
     {
         foreach (var d in doc.OnDoor) d.Rear = false;
-        var door = doc.OnDoor.OrderBy(d => d.Kind switch { "controlador" => -1, "instrumento" => 0, "seta" => 1, "selector" => 2, "pulsador" => 3, "piloto" => 4, _ => 5 })
+        ArrangeDoorControls(doc);
+        // Ventiladores y filtros de la puerta, después de los mandos (en el hueco que dejan).
+        var vents = doc.OnDoor.Where(d => DeviceLibrary.IsEnclosureAccessory(d.Kind)).ToList();
+        foreach (var d in vents) d.X = d.Y = -10000;
+        foreach (var d in vents) PlaceAccessory(doc, d);
+    }
+
+    private static void ArrangeDoorControls(PanelDocument doc)
+    {
+        var door = doc.OnDoor.Where(d => !DeviceLibrary.IsEnclosureAccessory(d.Kind)).OrderBy(d => d.Kind switch { "controlador" => -1, "instrumento" => 0, "seta" => 1, "selector" => 2, "pulsador" => 3, "piloto" => 4, _ => 5 })
             .ThenBy(d => d.Tag, TagComparer.Instance).ToList();
         if (door.Count == 0) return;
         // Con dos hojas, los mandos van centrados en la izquierda (no en la junta del centro).
@@ -292,6 +301,11 @@ public static class AutoLayout
     /// </summary>
     public static void PlaceInFreeSpot(PanelDocument doc, PanelDevice d)
     {
+        if (DeviceLibrary.IsEnclosureAccessory(d.Kind) && (d.Location == DeviceLocation.Door || d.Location.IsWall()))
+        {
+            PlaceAccessory(doc, d);
+            return;
+        }
         if (d.Location == DeviceLocation.Door)
         {
             var maxY = doc.DoorOf(d.Rear).Where(o => o != d).Select(o => o.Y + o.Height).DefaultIfEmpty(100).Max();
@@ -329,6 +343,66 @@ public static class AutoLayout
         }
         d.X = doc.Enclosure.PlateWidth + 40;
         d.Y = others.Where(o => o.X > doc.Enclosure.PlateWidth).Select(o => o.Y + o.Height + 10).DefaultIfEmpty(0).Max();
+    }
+
+    /// <summary>
+    /// Coloca un accesorio de envolvente en su cara. En la puerta o un lateral, el ventilador abajo y la salida
+    /// arriba (el aire entra fresco por abajo y sale caliente por arriba); los prensaestopas en fila desde la
+    /// izquierda, delante; lo demás en el primer hueco libre de la cara.
+    /// </summary>
+    public static void PlaceAccessory(PanelDocument doc, PanelDevice d)
+    {
+        var e = doc.Enclosure;
+        var (fw, fh) = d.Location.FaceSize(e);
+        if (d.Location == DeviceLocation.Door) fw = e.LeafWidth;
+        var others = doc.Devices.Where(o => o != d && o.Location == d.Location && o.Rear == d.Rear).ToList();
+        bool Free() => d.X >= 5 && d.Y >= 5 && d.X + d.Width <= fw - 5 && d.Y + d.Height <= fh - 5
+                       && !others.Any(o => o.Overlaps(d) || Near(o, d))
+                       && !(d.Location == DeviceLocation.Door && ClashesBehind(doc, d));
+        // Cerca de la maneta (puerta de una hoja) se deja sitio a la mano.
+        var right = d.Location == DeviceLocation.Door ? fw - (e.Doors > 1 ? 40 : 90) : fw - 30;
+        var spacing = d.Kind == "prensaestopas" ? 8 : 30;
+        var low = d.Kind == "ventilador";
+        var ys = d.Kind == "prensaestopas"
+            ? GlandRows(fh, d.Height)
+            : low ? Steps(fh - 60 - d.Height, 0, 5) : Steps(60, fh, 5);
+        foreach (var y in ys)
+        {
+            // Los de ventilación de derecha a izquierda (lejos de las bisagras); los prensaestopas de izquierda a derecha.
+            var xs = d.Kind == "prensaestopas" ? Steps(20, fw, 1) : Steps(right - d.Width, 0, 5);
+            foreach (var x in xs)
+            {
+                d.X = Math.Round(x, 1);
+                d.Y = Math.Round(y, 1);
+                if (Free()) return;
+            }
+        }
+        d.X = Math.Max(5, (fw - d.Width) / 2);
+        d.Y = Math.Max(5, (fh - d.Height) / 2);
+
+        bool Near(PanelDevice o, PanelDevice n) =>
+            n.X < o.X + o.Width + spacing && o.X < n.X + n.Width + spacing && n.Y < o.Y + o.Height + spacing && o.Y < n.Y + n.Height + spacing;
+    }
+
+    /// <summary>Filas de prensaestopas: la del centro del fondo primero y luego las de los lados, alternando.</summary>
+    private static IEnumerable<double> GlandRows(double faceHeight, double h)
+    {
+        var mid = Math.Round((faceHeight - h) / 2);
+        yield return mid;
+        for (var k = 1; k < 40; k++)
+        {
+            var a = mid - k * (h + 8);
+            var b = mid + k * (h + 8);
+            if (a < 5 && b + h > faceHeight - 5) yield break;
+            if (b + h <= faceHeight - 5) yield return b;
+            if (a >= 5) yield return a;
+        }
+    }
+
+    private static IEnumerable<double> Steps(double from, double to, double step)
+    {
+        if (to >= from) for (var v = from; v <= to; v += step) yield return v;
+        else for (var v = from; v >= to; v -= step) yield return v;
     }
 
     public static bool Intersects(Duct k, PanelDevice d) =>

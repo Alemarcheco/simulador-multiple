@@ -34,7 +34,7 @@ public static class PanelChecks
         var area = 1.4 * w * d + 0.9 * (w * h + 2 * h * d) + (e.AgainstWall ? 0 : 0.9 * w * h);
         var k = e.Kind == EnclosureKind.CajaPoliester ? KPolyester : KSteel;
         var p = doc.Devices.Where(x => x.Location != DeviceLocation.Field).Sum(x => x.HeatW) * 1.05;
-        var rise = p / (k * area + e.FanFlow / 3.1);
+        var rise = p / (k * area + doc.FanFlow / 3.1);
         var allowed = e.MaxInsideC - e.AmbientC;
         var fan = allowed <= 0 ? double.PositiveInfinity : Math.Max(0, 3.1 * (p - k * area * allowed) / allowed);
         return new ThermalResult(p, area, rise, e.AmbientC + rise, fan);
@@ -85,6 +85,31 @@ public static class PanelChecks
             if (behind is not null && behind.Depth + d.Depth > e.UsableDepth + 10)
                 list.Add(new(CheckLevel.Aviso, $"Detrás de {d.Tag} está {behind.Tag}: juntos miden {N(behind.Depth + d.Depth)} mm de fondo y hay {N(e.UsableDepth + 10)} mm.", d.Tag));
         }
+
+        // Techo, suelo y laterales: dentro de la cara, sin solaparse, y ventiladores con su salida.
+        foreach (var face in new[] { DeviceLocation.Roof, DeviceLocation.Floor, DeviceLocation.LeftSide, DeviceLocation.RightSide })
+        {
+            var (fw, fh) = face.FaceSize(e);
+            var on = doc.OnWall(face).ToList();
+            for (var i = 0; i < on.Count; i++)
+            {
+                var d = on[i];
+                if (d.X < 5 || d.Y < 5 || d.X + d.Width > fw - 5 || d.Y + d.Height > fh - 5)
+                    list.Add(new(CheckLevel.Error, $"{d.Tag} se sale del {face.Name().ToLowerInvariant()} o queda pegado al borde.", d.Tag));
+                for (var j = i + 1; j < on.Count; j++)
+                    if (d.Overlaps(on[j])) list.Add(new(CheckLevel.Error, $"{d.Tag} y {on[j].Tag} se tocan en el {face.Name().ToLowerInvariant()}.", d.Tag));
+            }
+            if (face == DeviceLocation.Roof)
+                foreach (var d in on.Where(d => d.Kind is "ventilador" or "filtro_salida" or "rejilla"))
+                    list.Add(new(CheckLevel.Aviso, $"{d.Tag} está en el techo: los ventiladores y rejillas de pared no son estancos ahí (agua y polvo). Usa un ventilador de techo o ponlo en un lateral.", d.Tag));
+        }
+        var fans = doc.Devices.Where(d => d.Kind == "ventilador" && d.Location != DeviceLocation.Field).ToList();
+        var outlets = doc.Devices.Where(d => d.Kind is "filtro_salida" or "rejilla" && d.Location != DeviceLocation.Field).ToList();
+        if (fans.Count > 0 && outlets.Count == 0)
+            list.Add(new(CheckLevel.Aviso, "Hay ventilador con filtro pero ningún filtro de salida o rejilla por donde salga el aire.", fans[0].Tag));
+        foreach (var f in fans)
+            foreach (var o in outlets.Where(o => o.Location == f.Location && o.Rear == f.Rear && o.Y + o.Height / 2 > f.Y + f.Height / 2 && f.Location is DeviceLocation.Door or DeviceLocation.LeftSide or DeviceLocation.RightSide))
+                list.Add(new(CheckLevel.Aviso, $"{f.Tag} (ventilador) está más alto que la salida {o.Tag}: el aire entra fresco por abajo y sale caliente por arriba; cámbialos.", f.Tag));
 
         // Carriles: ocupación y reserva.
         foreach (var r in doc.Rails)

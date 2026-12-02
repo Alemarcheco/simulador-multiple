@@ -23,6 +23,9 @@ internal sealed class PropertiesPanel : ScrollViewer
     /// <summary>Cambiar el aparato por un modelo de la librería (null = abrir el buscador).</summary>
     public event Action<PanelDevice, CatalogItem?>? ReplaceRequested;
 
+    /// <summary>Un accesorio ha cambiado de cara: hay que buscarle sitio en la nueva.</summary>
+    public event Action<PanelDevice>? PlaceRequested;
+
     public PropertiesPanel()
     {
         Content = _stack;
@@ -134,7 +137,25 @@ internal sealed class PropertiesPanel : ScrollViewer
                         : current.Verified ? $"Medidas de la ficha del fabricante ({current.Source})." : "Medidas típicas: la ficha del fabricante no las da; compruébalas en su catálogo.",
                 });
         }
-        Combo("Ubicación", ["Placa de montaje", "Puerta", "Fuera del tablero (campo)"], (int)d.Location, i => d.Location = (DeviceLocation)i);
+        // Los accesorios de envolvente van en la puerta o en una cara; los aparatos, en la placa, la puerta o fuera.
+        var places = DeviceLibrary.IsEnclosureAccessory(d.Kind)
+            ? new[] { DeviceLocation.Door, DeviceLocation.Roof, DeviceLocation.Floor, DeviceLocation.LeftSide, DeviceLocation.RightSide, DeviceLocation.Plate }
+            : [DeviceLocation.Plate, DeviceLocation.Door, DeviceLocation.Field];
+        if (!places.Contains(d.Location)) places = [.. places, d.Location];
+        Combo("Ubicación", places.Select(p => p.Name()).ToArray(), Array.IndexOf(places, d.Location), i =>
+        {
+            var before = d.Location;
+            d.Location = places[i];
+            if (before != d.Location && DeviceLibrary.IsEnclosureAccessory(d.Kind)) PlaceRequested?.Invoke(d);
+        });
+        if (d.Kind == "ventilador")
+            Number("Caudal de aire (m³/h)", d.AirFlow, 0, 5000, v => d.AirFlow = v, 5);
+        if (d.Location.IsWall())
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                Text = "X e Y se miden desde la esquina superior izquierda de la cara, tal como se ve en la pestaña «Techo, suelo y laterales».",
+            });
         if (d.Location == DeviceLocation.Field)
         {
             _stack.Children.Add(new TextBlock { Text = "Va fuera del tablero: se conecta por la regleta y su cable de campo.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 });
@@ -171,13 +192,29 @@ internal sealed class PropertiesPanel : ScrollViewer
 
     private void ShowDuct(Duct k)
     {
-        Title("Canaleta ranurada", k.Vertical ? "Vertical" : "Horizontal");
+        var model = k.Model;
+        Title(DuctModel.StyleName(k.Style), (model is null ? "" : model.FullReference + " · ") + (k.Vertical ? "Vertical" : "Horizontal"));
+        var models = DuctCatalog.All.ToList();
+        Combo("Modelo de fabricante", models.Select(m => m.Display).Prepend("— Genérica gris (medidas típicas) —").ToArray(),
+            model is null ? 0 : models.IndexOf(model) + 1,
+            i =>
+            {
+                if (i > 0) models[i - 1].ApplyTo(k);
+                else { k.Reference = null; k.Color = null; k.Style = DuctStyle.Ranurada; }
+            });
+        if (model is not null)
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                Text = model.Verified ? $"Medidas de {model.Source}." : $"{model.Source}.",
+            });
         Number("X (mm)", k.X, -500, 3000, v => k.X = v, 5);
         Number("Y (mm)", k.Y, -500, 3000, v => k.Y = v, 5);
         Number("Largo (mm)", k.Length, 20, 3000, v => k.Length = v, 5);
-        Combo("Ancho × alto", DuctSizes.Select(s => $"{s.W:0} × {s.D:0} mm").ToArray(),
-            Math.Max(0, Array.FindIndex(DuctSizes, s => s.W == k.Width && s.D == k.Depth)),
-            i => (k.Width, k.Depth) = DuctSizes[i]);
+        if (model is null)
+            Combo("Ancho × alto", DuctSizes.Select(s => $"{s.W:0} × {s.D:0} mm").ToArray(),
+                Math.Max(0, Array.FindIndex(DuctSizes, s => s.W == k.Width && s.D == k.Depth)),
+                i => (k.Width, k.Depth) = DuctSizes[i]);
         Check("Vertical", k.Vertical, v => k.Vertical = v);
     }
 
@@ -271,7 +308,15 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(new TextBlock { Text = "Temperatura", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
         Number("Temperatura ambiente (°C)", e.AmbientC, -20, 60, v => e.AmbientC = v);
         Number("Máxima dentro (°C)", e.MaxInsideC, 20, 70, v => e.MaxInsideC = v);
-        Number("Ventilador con filtro (m³/h, 0 = sin)", e.FanFlow, 0, 2000, v => e.FanFlow = v, 5);
+        var placedFans = doc.Devices.Where(x => x.AirFlow > 0 && x.Location != DeviceLocation.Field).ToList();
+        if (placedFans.Count > 0)
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 0),
+                Text = $"Ventilación forzada: {doc.FanFlow:0} m³/h de {string.Join(", ", placedFans.Select(f => f.Tag))}.",
+            });
+        else
+            Number("Ventilador con filtro (m³/h, 0 = sin)", e.FanFlow, 0, 2000, v => e.FanFlow = v, 5);
         Check("Apoyado contra la pared (la espalda no disipa)", e.AgainstWall, v => e.AgainstWall = v);
         var th = PanelChecks.Thermal(doc);
         _stack.Children.Add(new TextBlock

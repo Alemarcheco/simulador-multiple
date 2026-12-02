@@ -119,7 +119,7 @@ public static class LibraryIndex
         (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(DeviceSwap.Normalize).Where(w => w.Length > 0).ToArray();
 
-    private static string Where(DeviceLocation l) => l == DeviceLocation.Door ? "Puerta" : "Placa";
+    private static string Where(DeviceLocation l) => l == DeviceLocation.Plate ? "Placa" : l.Name();
 
     // Las marcas de serie primero, en el orden de siempre; las importadas detrás.
     private static int BrandOrder(string brand)

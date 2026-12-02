@@ -45,6 +45,23 @@ public sealed class PanelDocument
     public IEnumerable<DinRail> RailsOf(bool rear) => Rails.Where(r => r.Rear == rear);
     public IEnumerable<Duct> DuctsOf(bool rear) => Ducts.Where(k => k.Rear == rear);
     public IEnumerable<PanelDevice> InField => Devices.Where(d => d.Location == DeviceLocation.Field);
+    /// <summary>Lo montado en el techo, el suelo o un lateral de la envolvente (prensaestopas, ventiladores, rejillas).</summary>
+    public IEnumerable<PanelDevice> OnWalls => Devices.Where(d => d.Location.IsWall());
+    public IEnumerable<PanelDevice> OnWall(DeviceLocation face) => Devices.Where(d => d.Location == face);
+
+    /// <summary>
+    /// Caudal de ventilación forzada (m³/h): la suma de los ventiladores colocados (techo, laterales o puerta) o,
+    /// si no hay ninguno, el valor que se escribe a mano en la envolvente.
+    /// </summary>
+    [JsonIgnore]
+    public double FanFlow
+    {
+        get
+        {
+            var placed = Devices.Where(d => d.Location != DeviceLocation.Field && d.AirFlow > 0).Sum(d => d.AirFlow);
+            return placed > 0 ? placed : Enclosure.FanFlow;
+        }
+    }
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -148,6 +165,9 @@ public sealed class DinRail
     [JsonIgnore] public double CenterY => Y + RailHeight / 2;
 }
 
+/// <summary>Forma de la canaleta: ranurada (la de siempre), de dedos estrechos, cerrada o bandeja metálica.</summary>
+public enum DuctStyle { Ranurada, RanuradaFina, Cerrada, BandejaPerforada, BandejaRejilla }
+
 /// <summary>Canaleta ranurada. (X, Y) = esquina superior izquierda; Length a lo largo, Width de ancho en la placa.</summary>
 public sealed class Duct
 {
@@ -160,7 +180,13 @@ public sealed class Duct
     public double Depth { get; set; } = 60;
     /// <summary>En la placa trasera (armario de doble frente).</summary>
     public bool Rear { get; set; }
+    /// <summary>Modelo de fabricante (marca y referencia, ver <see cref="DuctCatalog"/>). null = genérica gris.</summary>
+    public string? Reference { get; set; }
+    public DuctStyle Style { get; set; }
+    /// <summary>Color (ARGB). null = gris RAL 7030 de serie.</summary>
+    public uint? Color { get; set; }
 
+    [JsonIgnore] public DuctModel? Model => DuctCatalog.Find(Reference);
     [JsonIgnore] public double W => Vertical ? Width : Length;
     [JsonIgnore] public double H => Vertical ? Length : Width;
     [JsonIgnore] public double CenterX => X + W / 2;
@@ -169,7 +195,37 @@ public sealed class Duct
     public string SizeText => $"{Width:0}×{Depth:0} mm";
 }
 
-public enum DeviceLocation { Plate, Door, Field }
+/// <summary>
+/// Dónde va un aparato. Los cuatro últimos son caras de la envolvente (por fuera): ahí se colocan prensaestopas,
+/// ventiladores y rejillas. En una cara, (X, Y) se mide desde la esquina superior izquierda de la cara tal como se ve
+/// en el desarrollo de la caja (vista «Techo, suelo y laterales»): el techo con la espalda arriba, el suelo con el
+/// frente arriba, y los laterales con el frente junto a la placa.
+/// </summary>
+public enum DeviceLocation { Plate, Door, Field, Roof, Floor, LeftSide, RightSide }
+
+public static class DeviceLocationExtensions
+{
+    public static bool IsWall(this DeviceLocation l) => l is DeviceLocation.Roof or DeviceLocation.Floor or DeviceLocation.LeftSide or DeviceLocation.RightSide;
+
+    public static string Name(this DeviceLocation l) => l switch
+    {
+        DeviceLocation.Door => "Puerta",
+        DeviceLocation.Field => "Fuera del tablero (campo)",
+        DeviceLocation.Roof => "Techo",
+        DeviceLocation.Floor => "Suelo (base)",
+        DeviceLocation.LeftSide => "Lateral izquierdo",
+        DeviceLocation.RightSide => "Lateral derecho",
+        _ => "Placa de montaje",
+    };
+
+    /// <summary>Ancho y alto (mm) de la cara en el desarrollo: techo y suelo ancho × fondo; laterales fondo × alto.</summary>
+    public static (double W, double H) FaceSize(this DeviceLocation l, Enclosure e) => l switch
+    {
+        DeviceLocation.Roof or DeviceLocation.Floor => (e.Width, e.Depth),
+        DeviceLocation.LeftSide or DeviceLocation.RightSide => (e.Depth, e.Height),
+        _ => (e.Width, e.Height),
+    };
+}
 
 public enum TerminalSide { Top, Bottom }
 
@@ -213,6 +269,8 @@ public sealed class PanelDevice
     public double RatedA { get; set; }
     /// <summary>En la cara trasera (placa o puerta trasera) de un armario de doble frente.</summary>
     public bool Rear { get; set; }
+    /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
+    public double AirFlow { get; set; }
 
     public DeviceTerminal? Terminal(string label) =>
         Terminals.FirstOrDefault(t => t.Label == label) ?? Terminals.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));

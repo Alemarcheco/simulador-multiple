@@ -54,12 +54,20 @@ public static class DeviceLibrary
         new("piloto", "Piloto de señalización LED Ø22 mm", DeviceLocation.Door, 30, 30, 40, 0.5, false, Black, 0xFF2E9E4D, "H"),
         new("instrumento", "Instrumento de panel 72×72 mm", DeviceLocation.Door, 72, 72, 55, 1, false, Black, 0xFFF5F5F0, "P"),
         new("controlador", "Controlador de panel (turbina, generador, pantalla)", DeviceLocation.Door, 200, 150, 100, 15, false, Black, 0xFF3A4652, "A"),
+        // Envolvente: ventilación y entrada de cables (techo, suelo, laterales o puerta)
+        new("ventilador", "Ventilador con filtro", DeviceLocation.Door, 148.5, 148.5, 58.5, 0, false, 0xFFD3D6CF, 0xFF2E3236, "EV"),
+        new("filtro_salida", "Filtro de salida (rejilla con filtro)", DeviceLocation.Door, 148.5, 148.5, 14, 0, false, 0xFFD3D6CF, 0xFFB1B5AF, "EV"),
+        new("rejilla", "Rejilla de ventilación de lamas", DeviceLocation.LeftSide, 150, 100, 2, 0, false, 0xFFD3D6CF, 0xFF2B2F33, "EV"),
+        new("prensaestopas", "Prensaestopas M20", DeviceLocation.Floor, 28, 28, 10, 0, false, 0xFF8D969D, 0xFF1E2124, "WG"),
         // Campo (fuera del tablero)
         new("motor", "Motor", DeviceLocation.Field, 0, 0, 0, 0, false, Blue, Blue, "M"),
         new("receptor", "Receptor", DeviceLocation.Field, 0, 0, 0, 0, false, Grey, Grey, "E"),
         new("captador", "Captador / final de carrera", DeviceLocation.Field, 0, 0, 0, 0, false, Grey, Grey, "B"),
         new("acometida", "Acometida (alimentación)", DeviceLocation.Field, 0, 0, 0, 0, false, Grey, Grey, "XS"),
     ];
+
+    /// <summary>Accesorios de la envolvente (sin bornes): van en el techo, el suelo, un lateral o la puerta.</summary>
+    public static bool IsEnclosureAccessory(string kind) => kind is "ventilador" or "filtro_salida" or "rejilla" or "prensaestopas";
 
     public static DeviceModel Get(string kind) => All.FirstOrDefault(m => m.Kind == kind) ?? All.First(m => m.Kind == "aparato");
 
@@ -75,6 +83,8 @@ public static class DeviceLibrary
             Tag = tag, Kind = kind, Description = m.Name, Location = m.Location,
             Width = m.Width, Height = m.Height, Depth = m.Depth, HeatW = m.HeatW, OnRail = m.OnRail,
         };
+        if (kind == "ventilador") d.AirFlow = 55;
+        if (IsEnclosureAccessory(kind)) return d;
         if (kind == "regleta") SetStripTerminals(d, ["1", "2", "3", "4"]);
         else if (kind == "barra_pe") d.Terminals.Add(new DeviceTerminal { Label = "PE", Side = TerminalSide.Top, Slot = 0.5 });
         else

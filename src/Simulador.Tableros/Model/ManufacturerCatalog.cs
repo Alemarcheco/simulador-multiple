@@ -18,6 +18,8 @@ public sealed record CatalogItem(
     public string Display => $"{Brand} {Reference} · {Description}";
     /// <summary>Modelo 3D (mm) que trae el paquete .edz; null = se dibuja con el aspecto genérico del tipo.</summary>
     public DeviceMesh? Mesh { get; init; }
+    /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
+    public double AirFlow { get; init; }
     public string FullReference => $"{Brand} {Reference}";
 }
 
@@ -53,7 +55,11 @@ public static class ManufacturerCatalog
     }
 
     /// <summary>Modelos que vienen con el programa (sin paquetes importados).</summary>
-    public static IReadOnlyList<CatalogItem> BuiltIn { get; } =
+    /// <remarks>Incluye los accesorios de envolvente (<see cref="AccessoryCatalog"/>): ventiladores, rejillas y prensaestopas.</remarks>
+    public static IReadOnlyList<CatalogItem> BuiltIn => _builtIn ??= [.. Devices, .. AccessoryCatalog.Items];
+    private static IReadOnlyList<CatalogItem>? _builtIn;
+
+    private static readonly CatalogItem[] Devices =
     [
         // ---------------- Allen-Bradley (Rockwell Automation)
         new("Allen-Bradley", "1606-XLS120E", "fuente", "Fuente XLS 24 V DC 5 A, 120 W", 40, 124, 117, 9.4, DeviceLocation.Plate, true, true, Rockwell),
@@ -129,7 +135,10 @@ public static class ManufacturerCatalog
     public static void Apply(PanelDevice d, CatalogItem item)
     {
         var m = DeviceLibrary.Get(item.Kind);
-        d.Location = item.Location;
+        // Un accesorio de envolvente (ventilador, prensaestopas…) se queda en la cara donde ya estaba.
+        var keepFace = DeviceLibrary.IsEnclosureAccessory(item.Kind) && (d.Location.IsWall() || d.Location == DeviceLocation.Door);
+        if (!keepFace) d.Location = item.Location;
+        d.AirFlow = item.AirFlow;
         d.Kind = m.Kind == item.Kind ? item.Kind : d.Kind;
         d.Reference = item.FullReference;
         d.Description = item.Description;

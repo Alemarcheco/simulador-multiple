@@ -283,10 +283,10 @@ public static class EdzImporter
             .Append(partNr).Where(x => x.Length > 0 && !string.Equals(x, reference, StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
 
         var mesh = FindMesh((string?)sim?.Attribute("model3d"), reference, files, notes)
-                   ?? FindStep(sim, reference, files, notes, location == DeviceLocation.Door);
+                   ?? FindStep(sim, reference, files, notes, location == DeviceLocation.Door || location.IsWall());
         if (mesh is null && FindMacro(p, reference, macros) is { } macroPath)
         {
-            mesh = MacroMesh(macros[macroPath], hasSize ? w : 0, hasSize ? h : 0, hasSize ? d : 0, location == DeviceLocation.Door);
+            mesh = MacroMesh(macros[macroPath], hasSize ? w : 0, hasSize ? h : 0, hasSize ? d : 0, location == DeviceLocation.Door || location.IsWall());
             if (mesh is not null)
             {
                 used.Add(macroPath);
@@ -294,7 +294,7 @@ public static class EdzImporter
             }
         }
         if (mesh is not null && !hasSize)
-            (w, h, d) = StepImporter.Size(mesh, location == DeviceLocation.Door);
+            (w, h, d) = StepImporter.Size(mesh, location == DeviceLocation.Door || location.IsWall());
         return new CatalogItem(brand, reference, kind, description.Length > 0 ? description : model.Name, w, h, d, heat, location, onRail,
             verified, source, keys) { Mesh = mesh };
     }
@@ -418,6 +418,10 @@ public static class EdzImporter
         var t = text.ToLowerInvariant();
         (string Kind, string[] Words)[] rules =
         [
+            ("filtro_salida", ["outlet filter", "exhaust filter", "austrittsfilter", "filtro de salida", "rejilla de salida", "pfa "]),
+            ("ventilador", ["filterfan", "filter fan", "fan-and-filter", "fan and filter", "filterlüfter", "lüfter", "ventilador", "toptherm", "sk 32"]),
+            ("rejilla", ["louver", "louvre", "lüftungsgitter", "rejilla"]),
+            ("prensaestopas", ["cable gland", "kabelverschraubung", "prensaestopas", "skintop", "blueglobe", "gland"]),
             ("seta", ["emergencia", "emergency", "e-stop", "mushroom"]),
             ("piloto", ["piloto", "pilot", "indicator light", "señalización"]),
             ("selector", ["selector"]),

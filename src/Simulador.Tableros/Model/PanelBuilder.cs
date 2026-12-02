@@ -101,6 +101,53 @@ public static class PanelBuilder
         doc.Enclosure.FanFlow = FanSizes.FirstOrDefault(f => f >= th.FanNeededM3h, FanSizes[^1]);
     }
 
+    /// <summary>
+    /// Pone los accesorios de la envolvente: un prensaestopas por cable de campo en el suelo (del tamaño del cable),
+    /// y, si hace falta ventilación, el ventilador con filtro Rittal TopTherm que llega abajo en la puerta y su filtro
+    /// de salida arriba. Quita antes los que se pusieron así (los que no tienen otra referencia se conservan).
+    /// Devuelve un resumen.
+    /// </summary>
+    public static string AddEnclosureAccessories(PanelDocument doc)
+    {
+        doc.Devices.RemoveAll(d => d.Kind is "prensaestopas" && d.Location == DeviceLocation.Floor && d.Description.StartsWith("Prensaestopas metálico", StringComparison.Ordinal)
+                                   || d.Kind is "ventilador" or "filtro_salida" && d.Reference.StartsWith("Rittal SK", StringComparison.Ordinal));
+        var glands = 0;
+        var n = 1;
+        foreach (var c in doc.Cables)
+        {
+            var item = AccessoryCatalog.GlandFor(AccessoryCatalog.CableDiameter(c.Cores + (c.WithPe ? 1 : 0), c.Section));
+            while (doc.FindTag($"WG{n}") is not null) n++;
+            var d = DeviceLibrary.Create("prensaestopas", $"WG{n}");
+            ManufacturerCatalog.Apply(d, item);
+            d.Location = DeviceLocation.Floor;
+            d.Description = $"{item.Description} (cable {c.Tag})";
+            doc.Devices.Add(d);
+            AutoLayout.PlaceAccessory(doc, d);
+            glands++;
+        }
+        doc.Enclosure.FanFlow = 0;
+        var th = PanelChecks.Thermal(doc);
+        var fanText = "sin ventilador (no hace falta)";
+        if (th.InsideC > doc.Enclosure.MaxInsideC && double.IsFinite(th.FanNeededM3h))
+        {
+            var fans = ManufacturerCatalog.OfBrand("Rittal").Where(i => i.Kind == "ventilador").OrderBy(i => i.AirFlow).ToList();
+            var fan = fans.FirstOrDefault(f => f.AirFlow >= th.FanNeededM3h) ?? fans[^1];
+            var outlet = ManufacturerCatalog.OfBrand("Rittal").FirstOrDefault(i => i.Kind == "filtro_salida" && i.Width == fan.Width);
+            foreach (var (item, prefix) in new[] { (fan, "EV"), (outlet, "EV") })
+            {
+                if (item is null) continue;
+                var k = 1;
+                while (doc.FindTag($"{prefix}{k}") is not null) k++;
+                var d = DeviceLibrary.Create(item.Kind, $"{prefix}{k}");
+                ManufacturerCatalog.Apply(d, item);
+                doc.Devices.Add(d);
+                AutoLayout.PlaceAccessory(doc, d);
+            }
+            fanText = $"ventilador {fan.FullReference} ({fan.AirFlow:0} m³/h) abajo en la puerta y su filtro de salida arriba";
+        }
+        return $"Accesorios: {glands} prensaestopas en el suelo (uno por cable de campo) y {fanText}.";
+    }
+
     /// <summary>Ejemplos: los esquemas de Instalaciones eléctricas convertidos en tableros.</summary>
     public static IReadOnlyList<(string Name, Func<PanelDocument> Create)> Examples { get; } =
     [
@@ -111,7 +158,32 @@ public static class PanelBuilder
         ("Marcha-paro de motor con PLC", () => FromExample("Marcha-paro de motor con PLC")),
         ("Variador de frecuencia", () => FromExample("Variador de frecuencia: rampa y dos sentidos de giro")),
         ("Cintas transportadoras en cascada", () => FromExample("Cintas transportadoras en cascada")),
+        ("Variador con ventilación, prensaestopas y canaletas de marca", VentilatedExample),
     ];
+
+    /// <summary>Ejemplo del variador con canaletas Legrand Lina 25, bandeja Cablofil, prensaestopas y ventilador.</summary>
+    private static PanelDocument VentilatedExample()
+    {
+        var doc = FromExample("Variador de frecuencia: rampa y dos sentidos de giro");
+        doc.Name = "Variador con ventilación y prensaestopas";
+        foreach (var k in doc.Ducts)
+            DuctCatalog.All.FirstOrDefault(m => m.Series == "Lina 25" && m.Width == k.Width && m.Depth == k.Depth)?.ApplyTo(k);
+        AddEnclosureAccessories(doc);
+        // Ventilación en el lateral derecho: ventilador Pfannenberg abajo y su filtro de salida arriba.
+        doc.Devices.RemoveAll(d => d.Kind is "ventilador" or "filtro_salida");
+        {
+            foreach (var reference in new[] { "Pfannenberg PF 22000", "Pfannenberg PFA 20000" })
+            {
+                var item = ManufacturerCatalog.Find(reference)!;
+                var d = DeviceLibrary.Create(item.Kind, item.Kind == "ventilador" ? "EV1" : "EV2");
+                ManufacturerCatalog.Apply(d, item);
+                d.Location = DeviceLocation.RightSide;
+                doc.Devices.Add(d);
+                AutoLayout.PlaceAccessory(doc, d);
+            }
+        }
+        return doc;
+    }
 
     public static PanelDocument FromExample(string schematicName)
     {

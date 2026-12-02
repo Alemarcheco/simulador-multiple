@@ -54,10 +54,29 @@ Los mandos y pilotos van en la puerta. Arrástralos igual que en la placa. En gr
 
 Para pasar un aparato de la placa a la puerta (o al revés), cambia su **Ubicación** en Propiedades.
 
+## Canaletas, prensaestopas y ventilación
+<!-- contexto: Techo / suelo y laterales -->
+<!-- palabras: canaleta, ducto, bandeja, cablofil, lina 25, panduit, phoenix, prensaestopas, glandula, gland, skintop, blueglobe, ventilador, filtro, rejilla, ventilacion, techo, suelo, lateral, rittal, pfannenberg, climasys -->
+El botón `🌀 Canaletas y accesorios` tiene tres librerías por marca:
+
+- **Canaletas y bandejas (placa)**: canaletas ranuradas Phoenix Contact CD, Legrand Lina 25 y Panduit Type G (también la de dedos estrechos Type F y la cerrada Type C), y bandejas de rejilla Legrand Cablofil y perforadas. Elige si va horizontal o vertical. En una canaleta ya puesta, cambia el modelo en Propiedades › **Modelo de fabricante**. En 3D se ven sus ranuras y su color, y la lista de materiales lleva su referencia.
+- **Prensaestopas**: metálicos (LAPP SKINTOP MS-M de M12 a M63 y PFLITSCH blueglobe) y de plástico (LAPP SKINTOP ST-M, Hager VZ y Phoenix Contact G-INS en negro, gris o gris claro). Van al suelo, en fila, sin tocarse.
+- **Ventilación**: ventiladores con filtro y filtros de salida Rittal TopTherm, Pfannenberg PF/PFA y Schneider ClimaSys, y rejillas de lamas sin filtro. Van a la puerta: el ventilador abajo y la salida arriba (el aire entra fresco por abajo y sale caliente por arriba).
+
+`⚙ Poner prensaestopas y ventilación automáticamente` (también en **Editar**) pone un prensaestopas por cada cable de campo, del tamaño que pide su manguera, y, si el cálculo de temperatura lo pide, el ventilador Rittal que llega y su filtro de salida.
+
+La pestaña **Techo, suelo y laterales** muestra la caja desplegada: el techo arriba, el suelo abajo y los dos laterales a los lados, con la puerta en medio de referencia. Arrastra un prensaestopas, un ventilador o una rejilla para moverlo, también de una cara a otra. También se cambia la cara en Propiedades › **Ubicación** (Puerta, Techo, Suelo, Lateral izquierdo o derecho).
+
+El caudal de los ventiladores colocados entra en el cálculo de temperatura. **Comprobaciones** avisa si algo se sale de su cara, si dos se tocan, si hay ventilador sin salida de aire, si el ventilador queda más alto que la salida o si se pone una rejilla en el techo.
+
+Las medidas de cada modelo dicen de qué ficha salen; las que no se pudieron leer en una ficha oficial salen como «medida típica» y hay que comprobarlas. Si bajas el STEP oficial de la web del fabricante (Rittal, Pfannenberg, LAPP, Phoenix Contact…), impórtalo con **Archivo › Importar librería de fabricante**: el programa reconoce ventiladores, rejillas y prensaestopas por el nombre y los pone en la cara que toca.
+
+El ejemplo **Variador con ventilación, prensaestopas y canaletas de marca** (Archivo › Ejemplos) lo trae todo puesto.
+
 ## Vista 3D
 <!-- contexto: Vista 3D -->
 <!-- palabras: 3d, girar, puerta abierta, envolvente, ver, maqueta -->
-El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la puerta y los hilos. Arrastra para girar, botón derecho para desplazar y rueda para acercar. Con el deslizador abres o cierras la puerta; las casillas ocultan la puerta, la envolvente o los hilos para ver mejor el interior.
+El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la puerta, prensaestopas, ventiladores y rejillas, y los hilos. Arrastra para girar, botón derecho para desplazar y rueda para acercar. Con el deslizador abres o cierras la puerta; las casillas ocultan la puerta, la envolvente o los hilos para ver mejor el interior.
 
 ## Cableado y bornes
 <!-- contexto: Cableado -->

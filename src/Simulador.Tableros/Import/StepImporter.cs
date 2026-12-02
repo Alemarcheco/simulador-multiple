@@ -83,7 +83,7 @@ public static class StepImporter
         c.Brand = GuessBrand(c.Reference + " " + stem + " " + r.ProductName);
         c.Kind = EdzImporter.GuessKind(c.Reference + " " + stem + " " + r.ProductName);
         if (c.Kind == "aparato") c.Kind = GuessKindByBrand(c.Reference + " " + stem);
-        (c.Front, c.Up) = AutoOrientation(c.Raw, DeviceLibrary.Get(c.Kind).Location == DeviceLocation.Door);
+        (c.Front, c.Up) = AutoOrientation(c.Raw, DeviceLibrary.Get(c.Kind).Location is var l && (l == DeviceLocation.Door || l.IsWall()));
         return c;
     }
 
@@ -276,7 +276,7 @@ public static class StepImporter
     public static CatalogItem ToItem(Candidate c)
     {
         var model = DeviceLibrary.Get(c.Kind);
-        var door = model.Location == DeviceLocation.Door;
+        var door = model.Location == DeviceLocation.Door || model.Location.IsWall();
         var mesh = Orient(c.Raw, c.Front, c.Up, door);
         var (w, h, d) = Size(mesh, door);
         var brand = c.Brand.Trim().Length > 0 ? c.Brand.Trim() : "Sin marca";
