@@ -81,6 +81,23 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _plate.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Plate, at);
         _door.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Door, at);
         _view3d.LibraryDropped += e => AddFromLibrary(e, null, null);
+        // Archivos arrastrados desde el Explorador: sobre la placa o la puerta se importan y se colocan; en el resto
+        // de la ventana solo se añaden a la librería.
+        _plate.FilesDropped += (paths, at) => _ = ImportLibraryFilesAsync(paths, DeviceLocation.Plate, at);
+        _door.FilesDropped += (paths, at) => _ = ImportLibraryFilesAsync(paths, DeviceLocation.Door, at);
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            if (e.Data.Contains(DataFormats.Files)) e.DragEffects = DragDropEffects.Copy;
+        });
+        AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (e.Handled || e.Data.GetFiles() is not { } files) return;
+            var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+            if (paths.Count == 0) return;
+            e.Handled = true;
+            _ = ImportLibraryFilesAsync(paths, null, null);
+        });
         _props.ArrangeRequested += () => { AutoLayout.Arrange(_doc, chooseEnclosure: false); Commit("Redistribuir"); };
         _props.SmallestOfBrandRequested += () =>
         {
@@ -400,14 +417,40 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             Title = "Librería o modelo 3D de fabricante", AllowMultiple = true,
             FileTypeFilter =
             [
-                new FilePickerFileType("Librería o modelo 3D (.edz, .stp, .step, .zip)") { Patterns = ["*.edz", "*.stp", "*.step", "*.zip"] },
+                new FilePickerFileType("Librería o modelo 3D (.edz, .stp, .step, .zip, .ema)") { Patterns = ["*.edz", "*.stp", "*.step", "*.zip", "*.ema"] },
                 new FilePickerFileType("Paquete de fabricante (.edz)") { Patterns = ["*.edz"] },
                 new FilePickerFileType("Modelo STEP de la web del fabricante (.stp, .step, .zip)") { Patterns = ["*.stp", "*.step", "*.zip"] },
                 FilePickerFileTypes.All,
             ],
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
-        if (paths.Count == 0) return;
+        if (paths.Count > 0) await ImportLibraryFilesAsync(paths, null, null);
+    }
+
+    /// <summary>Lo que se puede soltar en Tableros desde el Explorador.</summary>
+    private static readonly string[] DroppableExtensions = [".edz", ".stp", ".step", ".zip", ".ema"];
+
+    /// <summary>
+    /// Importa a la librería los archivos elegidos o arrastrados a la ventana. Si se soltaron sobre la placa o la
+    /// puerta, además pone allí los aparatos importados (hasta unos pocos; de un paquete grande solo van a la librería).
+    /// </summary>
+    private async Task ImportLibraryFilesAsync(IReadOnlyList<string> dropped, DeviceLocation? location, (double X, double Y)? at)
+    {
+        var paths = new List<string>();
+        foreach (var p in dropped)
+            if (Directory.Exists(p))
+                paths.AddRange(Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories)
+                    .Where(f => DroppableExtensions.Any(e => f.EndsWith(e, StringComparison.OrdinalIgnoreCase))));
+            else paths.Add(p);
+        var closed = paths.Where(p => !DroppableExtensions.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase))).ToList();
+        paths = paths.Except(closed).ToList();
+        if (paths.Count == 0)
+        {
+            _host.SetStatus(closed.Count > 0
+                ? $"{Path.GetFileName(closed[0])}: Tableros importa paquetes .edz, modelos STEP (.stp, .step), .zip del fabricante y macros de EPLAN (.ema). Los archivos nativos de SolidWorks, Inventor, etc. son de formato cerrado: expórtalos en STEP."
+                : "No hay nada que importar.");
+            return;
+        }
         _host.SetStatus($"Leyendo {paths.Count} archivo(s)…");
         try
         {
@@ -442,6 +485,20 @@ internal sealed class TablerosView : DockPanel, IMenuSource
                 ? "No se importó nada. " + string.Join(" ", r.Notes.Take(2))
                 : $"Importados {r.Items.Count} modelos ({withMesh} con 3D) de {string.Join(", ", r.Items.Select(i => i.Brand).Distinct())}. Están en «Añadir aparato › Librería …».";
             if (r.Items.Count > 0 && r.Notes.Count > 0) msg += $" Avisos: {string.Join(" ", r.Notes.Take(2))}";
+            if (closed.Count > 0) msg += $" {closed.Count} archivo(s) no son de un formato que se pueda leer (p. ej. {Path.GetFileName(closed[0])}): expórtalos en STEP.";
+            _library.Reload();
+            // Soltados en el tablero: se ponen ahí mismo (uno junto a otro).
+            if (location is not null && r.Items.Count is > 0 and <= 6)
+            {
+                double dx = 0;
+                foreach (var it in r.Items)
+                {
+                    var entry = new LibraryEntry(LibraryEntryKind.Catalog, it.Brand, it.Reference, it.Description) { Item = it };
+                    AddFromLibrary(entry, location, at is { } p ? (p.X + dx, p.Y) : null);
+                    dx += it.Width + 5;
+                }
+                msg = $"Importados y colocados {r.Items.Count} aparato(s). " + msg;
+            }
             _host.SetStatus(msg);
         }
         catch (Exception ex)

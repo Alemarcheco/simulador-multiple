@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -10,6 +11,7 @@ using Simulador.Cad3D.Geometry.Model;
 using Simulador.Cad3D.Geometry.Scan;
 using Simulador.Cad3D.Geometry.Templates;
 using Simulador.Cad3D.Rendering;
+using Simulador.Core.Model3D;
 using Simulador.Core.Modules;
 
 namespace Simulador.Cad3D.Views;
@@ -18,8 +20,8 @@ namespace Simulador.Cad3D.Views;
 internal sealed class Cad3DView : DockPanel, IMenuSource
 {
     private readonly IModuleHost _host;
-    private readonly IGeometryKernel _kernel;
-    private readonly DocumentEvaluator _evaluator;
+    private IGeometryKernel _kernel;
+    private DocumentEvaluator _evaluator;
     private readonly ViewportHost _viewport = new();
     private bool _pendingFit;
     private readonly PropertyEditor _properties = new();
@@ -67,6 +69,21 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
 
         _viewport.RendererChanged += name => { _ = RebuildAsync(); };
         LoadDocument(Examples.ElectronicsBox(_kernel is IExactKernel), null);
+
+        // Arrastrar archivos (o carpetas) desde el Explorador de Windows a la ventana los abre.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+        });
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            var paths = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
+            if (paths.Count == 0) return;
+            e.Handled = true;
+            try { await OpenPathsAsync(paths, newDocument: false); }
+            catch (Exception ex) { _host.SetStatus($"Diseño 3D: {ex.Message}"); }
+        });
     }
 
     // ---------- Construcción de la interfaz ----------
@@ -94,7 +111,7 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
             {
                 B("Caja con tapa…", NewEnclosureAsync, "Encapsulado para electrónica: caja, tapa con reborde, postes y ventilación"),
                 B("Caja para placa…", BoxForBoardAsync, "Abre una placa (.placa) del módulo de circuitos y crea una caja a su medida"),
-                B("Abrir EDZ…", () => OpenEdzAsync(newDocument: false), "Paquete .edz de EPLAN o de la librería de Tableros: muestra su modelo 3D para verlo y editarlo"),
+                B("Abrir modelo 3D…", () => OpenEdzAsync(newDocument: false), "Añade modelos 3D: paquetes .edz (EPLAN o Tableros), STEP (.stp, .step), .zip del fabricante, macros de EPLAN (.ema), OBJ, STL, PLY, GLB o USDZ. También puedes arrastrar los archivos a esta ventana."),
                 B("Importar escaneo…", ImportScanAsync, "Pieza escaneada con el móvil (LiDAR o fotos): OBJ, STL, PLY, GLB o USDZ"),
                 B("Guardar como aparato…", SaveAsDeviceAsync, "Guarda la pieza seleccionada en la librería de Tableros eléctricos para usarla en el panel"),
                 new Border { Width = 1, Height = 22, Background = Brushes.Gray, Opacity = 0.4, Margin = new Thickness(4, 0, 10, 6) },
@@ -189,9 +206,9 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         yield return new MenuCommand("Nuevo", () => LoadDocument(new CadDocument { Parts = { new Part { Name = "Pieza 1" } } }, null));
         yield return new MenuCommand("Abrir…", Safe(OpenAsync));
         yield return new MenuCommand("Guardar…", Safe(SaveAsync));
-        yield return new MenuCommand("Abrir paquete EDZ (EPLAN)…", Safe(() => OpenEdzAsync(newDocument: false)))
+        yield return new MenuCommand("Importar modelos 3D (EDZ, STEP, ZIP, OBJ…)…", Safe(() => OpenEdzAsync(newDocument: false)))
         {
-            ToolTip = "Añade el modelo 3D de uno o varios .edz (EPLAN Data Portal o librería de Tableros) para verlo y editarlo",
+            ToolTip = "Añade al diseño el modelo 3D de uno o varios archivos: .edz (EPLAN Data Portal o librería de Tableros), .stp/.step, .zip del fabricante, .ema, OBJ, STL, PLY, GLB o USDZ. También se pueden arrastrar a la ventana.",
         };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(ex => new MenuCommand(ex.Name, () =>
         {
@@ -340,18 +357,34 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         _rebuildTimer.Start();
     }
 
+    /// <summary>Tiempo máximo para calcular una pieza con OpenCASCADE antes de pasar al motor de mallas.</summary>
+    private static readonly TimeSpan ExactKernelTimeout = TimeSpan.FromSeconds(25);
+
     private async Task RebuildAsync(bool fit = false)
     {
         int version = ++_version;
         // Si otro cálculo reemplaza a este, el encuadre pendiente se hace en el siguiente.
         _pendingFit |= fit;
         _info.Text = "Calculando…";
+        try
+        {
+            await RebuildCoreAsync(version);
+        }
+        catch (Exception ex)
+        {
+            // Nunca dejar la vista en «Calculando…»: se dice qué ha fallado.
+            if (version == _version) _info.Text = $"No se pudo calcular el modelo: {ex.Message}";
+        }
+    }
+
+    private async Task RebuildCoreAsync(int version)
+    {
         var errors = new List<string>();
         var results = new Dictionary<Part, Mesh?>();
         var colors = new Dictionary<Part, IReadOnlyList<uint>?>();
         foreach (var part in _doc.Parts.ToList())
         {
-            var r = await _evaluator.EvaluateAsync(part.DeepClone());
+            var r = await EvaluateWithFallbackAsync(part);
             if (version != _version) return; // hubo otro cambio mientras calculaba
             results[part] = r.Mesh;
             colors[part] = r.TriangleColors;
@@ -372,6 +405,30 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         _info.Text = (scanReports.Count > 0 ? "Escaneo: " + string.Join(" | ", scanReports) + "\n" : "") + $"Motor: {_kernel.Name} · Visor: {_viewport.RendererName} · {visible.Count} pieza(s) · {tris:N0} triángulos · volumen {vol:0.##} cm³ · " +
                      (watertight ? "malla cerrada, lista para imprimir" : "atención: la malla tiene aberturas") +
                      (errors.Count > 0 ? " · Errores: " + string.Join(" | ", errors) : "");
+    }
+
+    /// <summary>
+    /// Calcula una pieza. Si OpenCASCADE se queda colgado o falla (en algunos equipos le falta alguna DLL del sistema),
+    /// se cambia al motor de mallas, que no necesita nada externo, y se vuelve a calcular.
+    /// </summary>
+    private async Task<PartResult> EvaluateWithFallbackAsync(Part part)
+    {
+        if (_kernel is not IExactKernel) return await _evaluator.EvaluateAsync(part.DeepClone());
+        string why;
+        try
+        {
+            var task = _evaluator.EvaluateAsync(part.DeepClone());
+            if (await Task.WhenAny(task, Task.Delay(ExactKernelTimeout)) == task) return await task;
+            why = "no respondió";
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or System.Runtime.InteropServices.SEHException or AccessViolationException)
+        {
+            why = ex.Message;
+        }
+        _kernel = new Simulador.Cad3D.Geometry.Csg.MeshKernel();
+        _evaluator = new DocumentEvaluator(_kernel);
+        _host.SetStatus($"Diseño 3D: OpenCASCADE {why}; se usa el motor de mallas (los STEP no se pueden abrir así).");
+        return await _evaluator.EvaluateAsync(part.DeepClone());
     }
 
     private void UpdateViewport()
@@ -418,27 +475,66 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
 
     private IStorageProvider? Storage => TopLevel.GetTopLevel(this)?.StorageProvider;
 
+    /// <summary>Todo lo que se puede abrir en Diseño 3D.</summary>
+    private static readonly string[] StepExtensions = [".stp", ".step"];
+    private static IEnumerable<string> ModelExtensions =>
+        new[] { EdzReader.Extension, ".zip", EplanMacro3D.Extension }.Concat(StepExtensions).Concat(ScanReader.Extensions);
+
+    /// <summary>Formatos nativos de otros programas, que no se pueden leer sin ellos.</summary>
+    private static readonly Dictionary<string, string> ClosedFormats = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".sldprt"] = "SolidWorks", [".sldasm"] = "SolidWorks", [".slddrw"] = "SolidWorks",
+        [".ipt"] = "Inventor", [".iam"] = "Inventor", [".catpart"] = "CATIA", [".catproduct"] = "CATIA",
+        [".prt"] = "Creo o NX", [".asm"] = "Creo", [".par"] = "Solid Edge", [".psm"] = "Solid Edge",
+        [".x_t"] = "Parasolid", [".x_b"] = "Parasolid", [".sat"] = "ACIS", [".dwg"] = "AutoCAD", [".dxf"] = "AutoCAD (2D)",
+        [".3dm"] = "Rhino", [".skp"] = "SketchUp", [".f3d"] = "Fusion 360", [".fcstd"] = "FreeCAD",
+        [".igs"] = "IGES", [".iges"] = "IGES", [".fbx"] = "FBX", [".dae"] = "Collada", [".3ds"] = "3ds Max",
+        [".ems"] = "EPLAN (símbolo del esquema)",
+    };
+
+    private static List<FilePickerFileType> ModelFileTypes() =>
+    [
+        new FilePickerFileType("Modelos 3D (EDZ, STEP, ZIP, EMA, OBJ, STL, PLY, GLB, USDZ)") { Patterns = ModelExtensions.Select(e => "*" + e).ToList() },
+        new FilePickerFileType("Paquete EDZ (EPLAN)") { Patterns = ["*" + EdzReader.Extension] },
+        new FilePickerFileType("STEP del fabricante (.stp, .step, .zip)") { Patterns = ["*.stp", "*.step", "*.zip"] },
+        new FilePickerFileType("Malla (OBJ, STL, PLY, GLB, USDZ)") { Patterns = ScanReader.Extensions.Select(e => "*" + e).ToList() },
+        FilePickerFileTypes.All,
+    ];
+
     private async Task OpenAsync()
     {
         if (Storage is not { } sp) return;
         var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Abrir diseño 3D",
+            Title = "Abrir diseño 3D o modelo 3D",
+            AllowMultiple = true,
             FileTypeFilter =
             [
-                new FilePickerFileType("Diseño 3D o paquete EDZ") { Patterns = ["*" + CadDocument.FileExtension, "*" + EdzReader.Extension] },
+                new FilePickerFileType("Diseño 3D y modelos 3D") { Patterns = ModelExtensions.Prepend(CadDocument.FileExtension).Select(e => "*" + e).ToList() },
                 new FilePickerFileType("Diseño 3D") { Patterns = ["*" + CadDocument.FileExtension] },
-                new FilePickerFileType("Paquete EDZ (EPLAN)") { Patterns = ["*" + EdzReader.Extension] },
+                .. ModelFileTypes(),
             ],
         });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
-        if (EdzReader.IsEdz(path))
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0) await OpenPathsAsync(paths, newDocument: true);
+    }
+
+    /// <summary>
+    /// Abre lo elegido o lo arrastrado a la ventana: un diseño (.cad3d) se abre tal cual; los modelos 3D se añaden
+    /// como piezas (en un diseño nuevo si <paramref name="newDocument"/>).
+    /// </summary>
+    public async Task OpenPathsAsync(IReadOnlyList<string> paths, bool newDocument)
+    {
+        var doc = paths.FirstOrDefault(p => p.EndsWith(CadDocument.FileExtension, StringComparison.OrdinalIgnoreCase));
+        if (doc is not null)
         {
-            await ImportEdzAsync([path], newDocument: true);
-            return;
+            LoadDocument(CadDocument.Load(doc), doc);
+            _host.SetStatus($"Abierto {Path.GetFileName(doc)}");
+            paths = paths.Where(p => p != doc).ToList();
+            newDocument = false;
+            if (paths.Count == 0) return;
         }
-        LoadDocument(CadDocument.Load(path), path);
-        _host.SetStatus($"Abierto {Path.GetFileName(path)}");
+        await ImportEdzAsync(paths, newDocument);
     }
 
     private async Task SaveAsync()
@@ -542,9 +638,9 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         if (Storage is not { } sp) return;
         var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Abrir paquetes EDZ",
+            Title = "Importar modelos 3D",
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Paquete EDZ (EPLAN)") { Patterns = ["*" + EdzReader.Extension] }, FilePickerFileTypes.All],
+            FileTypeFilter = ModelFileTypes(),
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
         if (paths.Count > 0) await ImportEdzAsync(paths, newDocument);
@@ -571,21 +667,98 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
                 if (m is { Vertices.Count: > 0 }) x = Math.Max(x, m.Bounds().Max.X + 20);
         }
         int first = _doc.Parts.Count;
+        var expanded = new List<string>();
         foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                // Una carpeta arrastrada: todos los modelos que haya dentro.
+                expanded.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+                    .Where(f => ModelExtensions.Any(e => f.EndsWith(e, StringComparison.OrdinalIgnoreCase))).Take(60));
+                continue;
+            }
+            if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { expanded.Add(path); continue; }
+            try
+            {
+                var inside = await Task.Run(() => ExtractZip(path));
+                if (inside.Count == 0) problems.Add($"{Path.GetFileName(path)}: el .zip no trae ningún modelo 3D (STEP, EDZ, OBJ, STL…).");
+                expanded.AddRange(inside);
+            }
+            catch (Exception ex) { problems.Add($"{Path.GetFileName(path)}: {ex.Message}"); }
+        }
+        foreach (var path in expanded)
         {
             var name = Path.GetFileName(path);
             _host.SetStatus($"Abriendo {name}…");
+            var ext = Path.GetExtension(path);
+            if (ClosedFormats.TryGetValue(ext, out var program))
+            {
+                problems.Add($"{name}: es un archivo de {program} (formato cerrado) y no se puede abrir aquí. Expórtalo desde ese programa en STEP (.stp) o pide al fabricante el modelo en STEP.");
+                continue;
+            }
+            if (StepExtensions.Any(e => e.Equals(ext, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (_kernel is not IExactKernel)
+                {
+                    problems.Add($"{name}: abrir STEP necesita el motor OpenCASCADE, que no está disponible en este equipo.");
+                    continue;
+                }
+                var stepName = Path.GetFileNameWithoutExtension(path);
+                _doc.Parts.Add(new Part
+                {
+                    Name = stepName,
+                    Color = "#B9C0C7",
+                    Features = { new StepImportFeature { Name = stepName, FilePath = path, Position = new Vec3(x, 0, 0) } },
+                });
+                x += 200;
+                added.Add(stepName);
+                continue;
+            }
+            if (!EdzReader.IsEdz(path))
+            {
+                if (!ScanReader.Extensions.Concat([EplanMacro3D.Extension]).Any(e => e.Equals(ext, StringComparison.OrdinalIgnoreCase)))
+                {
+                    problems.Add($"{name}: no es un formato 3D que se pueda abrir (usa EDZ, STEP, ZIP, EMA, OBJ, STL, PLY, GLB o USDZ).");
+                    continue;
+                }
+                var macro = EplanMacro3D.IsMacro(path);
+                var loose = new ScanFeature
+                {
+                    Name = Path.GetFileNameWithoutExtension(path),
+                    FilePath = path,
+                    Units = macro ? ScanUnits.Milimetros : ScanUnits.Automatico,
+                    Holes = ScanHoles.Ninguno,
+                    RemovePiecesPercent = 0,
+                    MaxTriangles = 200_000,
+                };
+                ScanMesh looseMesh;
+                try { looseMesh = await Task.Run(loose.Process); }
+                catch (Exception ex) { problems.Add($"{name}: {ex.Message}"); continue; }
+                loose.Position = new Vec3(x + looseMesh.Size.X / 2, 0, 0);
+                x += looseMesh.Size.X + 20;
+                _doc.Parts.Add(new Part
+                {
+                    Name = loose.Name,
+                    Color = looseMesh.AverageColor() is { } lc ? $"#{lc & 0xFFFFFF:X6}" : "#B9C0C7",
+                    Features = { loose },
+                });
+                added.Add(loose.Name);
+                continue;
+            }
             EdzReader.Contents c;
             try { c = await Task.Run(() => EdzReader.Inspect(path)); }
             catch (Exception ex) { problems.Add($"{name}: {ex.Message}"); continue; }
             var title = c.Title(name);
-            if (c.Meshes.Count > 0)
+            var models = c.Meshes.Count > 0 ? c.Meshes : c.Steps.Count == 0 ? c.Macros3D : [];
+            if (models.Count > MaxModelsPerPackage)
+                problems.Add($"{name} trae {models.Count} modelos 3D: se abren los {MaxModelsPerPackage} primeros. Para usarlos todos, impórtalo en Tableros eléctricos (librería con buscador).");
+            if (models.Count > 0)
             {
-                foreach (var entry in c.Meshes)
+                foreach (var entry in models.Take(MaxModelsPerPackage))
                 {
                     var feature = new ScanFeature
                     {
-                        Name = c.Meshes.Count == 1 ? title : $"{title} · {Path.GetFileName(entry)}",
+                        Name = models.Count == 1 ? title : $"{title} · {Path.GetFileNameWithoutExtension(entry)}",
                         FilePath = path,
                         PackageEntry = entry,
                         Units = ScanUnits.Milimetros,
@@ -651,6 +824,38 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         };
         if (problems.Count > 0) msg += " " + string.Join(" ", problems);
         _host.SetStatus(msg);
+    }
+
+    /// <summary>Más modelos de un mismo paquete llenan la vista y tardan mucho: se abren los primeros.</summary>
+    private const int MaxModelsPerPackage = 24;
+
+    /// <summary>
+    /// Saca de un .zip (como los que dan las webs de los fabricantes) los modelos 3D que trae, también los de los .zip
+    /// que haya dentro, a %AppData%\SimuladorMultiple\ZipAbiertos\&lt;nombre&gt;.
+    /// </summary>
+    private static List<string> ExtractZip(string zipPath, int depth = 0)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SimuladorMultiple", "ZipAbiertos",
+            new string(Path.GetFileNameWithoutExtension(zipPath).Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray()));
+        var found = new List<string>();
+        using var zip = System.IO.Compression.ZipFile.OpenRead(zipPath);
+        foreach (var e in zip.Entries)
+        {
+            if (string.IsNullOrEmpty(e.Name) || e.Length > 512L * 1024 * 1024) continue;
+            var isZip = e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            if (!isZip && !ModelExtensions.Any(x => e.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase))
+                && !ClosedFormats.ContainsKey(Path.GetExtension(e.Name))
+                && !e.Name.EndsWith(".mtl", StringComparison.OrdinalIgnoreCase) && !e.Name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
+                && !e.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !e.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+                continue;
+            Directory.CreateDirectory(folder);
+            var target = Path.Combine(folder, e.Name);
+            System.IO.Compression.ZipFileExtensions.ExtractToFile(e, target, overwrite: true);
+            if (isZip) { if (depth < 3) found.AddRange(ExtractZip(target, depth + 1)); }
+            else if (ModelExtensions.Any(x => e.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase)) || ClosedFormats.ContainsKey(Path.GetExtension(e.Name)))
+                found.Add(target);
+        }
+        return found;
     }
 
     private async Task ImportScanAsync()

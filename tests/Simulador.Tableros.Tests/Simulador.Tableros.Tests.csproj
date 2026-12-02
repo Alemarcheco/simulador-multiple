@@ -19,4 +19,7 @@
     <!-- Para comprobar que las piezas escaneadas que guarda Diseño 3D se leen bien aquí. -->
     <ProjectReference Include="..\..\src\Simulador.Cad3D.Geometry\Simulador.Cad3D.Geometry.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Simulador.Core.Tests\EplanMacroFixture.cs" Link="EplanMacroFixture.cs" />
+  </ItemGroup>
 </Project>

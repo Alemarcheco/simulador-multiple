@@ -182,6 +182,26 @@ public class StepTests
     }
 
     [Fact]
+    public void LeeLosStepDeUnZipDentroDeOtroZip()
+    {
+        // Algunos fabricantes (Rockwell) meten un .zip dentro de otro.
+        string T(string ext) => Path.Combine(Path.GetTempPath(), $"prueba-{Guid.NewGuid():N}{ext}");
+        var inner = T(".zip");
+        using (var z = System.IO.Compression.ZipFile.Open(inner, System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(z.CreateEntry("800H-AR1.stp").Open())) w.Write(Breaker(out _, out _, out _));
+        var outer = T(".zip");
+        using (var z = System.IO.Compression.ZipFile.Open(outer, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z, inner, "800H-AR1.zip");
+            using var w = new StreamWriter(z.CreateEntry("1444_Expansion_Module.stp").Open());
+            w.Write(Breaker(out _, out _, out _));
+        }
+        var found = StepImporter.Prepare(outer);
+        Assert.Equal(2, found.Count);
+        Assert.All(found, c => Assert.True(c.Raw.Triangles.Count > 0));
+    }
+
+    [Fact]
     public void GiraElModeloConElFrenteHaciaFuera()
     {
         var c = StepImporter.Prepare(Encoding.ASCII.GetBytes(Breaker(out _, out _, out _)), "A9F74116_3D.stp");
