@@ -278,7 +278,7 @@ internal sealed class PanelCanvas : Control
         if (ShowWires)
             foreach (var r in _routes)
             {
-                var pts = r.PointsOn(Rear);
+                var pts = DuctRouter.WithReserve(_doc, r.PointsOn(Rear), Rear);
                 if (pts.Count < 2) continue;
                 var c = PanelScene.WireColor(r.Wire.Color);
                 var pen = new Pen(new SolidColorBrush(Color.FromArgb(200, (byte)(c >> 16), (byte)(c >> 8), (byte)c)), Math.Clamp(r.Wire.Section * 0.6 * _scale, 1, 3));

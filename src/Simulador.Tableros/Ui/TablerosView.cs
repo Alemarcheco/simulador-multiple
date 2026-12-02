@@ -220,7 +220,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         var enclosure = new CheckBox { Content = "Envolvente", IsChecked = true };
         var wires = new CheckBox { Content = "Hilos", IsChecked = true };
         var showDoor = new CheckBox { Content = "Puerta", IsChecked = true };
-        void Apply() => _view3d.SetOptions(new PanelSceneOptions(door.Value, enclosure.IsChecked == true, wires.IsChecked == true, showDoor.IsChecked == true));
+        var covers = new CheckBox { Content = "Tapas de canaleta", IsChecked = true };
+        ToolTip.SetTip(covers, "Quítalas para ver los hilos dentro de las canaletas, con la reserva de cable en U de cada conexión.");
+        void Apply() => _view3d.SetOptions(new PanelSceneOptions(door.Value, enclosure.IsChecked == true, wires.IsChecked == true, showDoor.IsChecked == true, covers.IsChecked == true));
+        covers.IsCheckedChanged += (_, _) => Apply();
         door.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) Apply(); };
         enclosure.IsCheckedChanged += (_, _) => Apply();
         wires.IsCheckedChanged += (_, _) => Apply();
@@ -228,6 +231,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         bar.Children.Add(new TextBlock { Text = "Apertura de la puerta", VerticalAlignment = VerticalAlignment.Center });
         bar.Children.Add(door);
         bar.Children.Add(showDoor);
+        bar.Children.Add(covers);
         bar.Children.Add(enclosure);
         bar.Children.Add(wires);
         bar.Children.Add(new TextBlock { Text = "Arrastra para girar · botón derecho para mover · rueda para acercar", Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
@@ -340,7 +344,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _library.SetSelectedDevice(ActiveCanvas.Selected as PanelDevice);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
-        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (el lazo junto al borne; se cambia en las propiedades del armario).");
+        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (una U dentro de la canaleta; se cambia en las propiedades del armario).");
         _terminalTab.Content = new ScrollViewer
         {
             Content = new StackPanel

@@ -302,7 +302,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7,
-            Text = "Lazo junto a cada borne: el hilo pasa un poco más allá y regresa. Se dibuja en 3D y se suma al largo de cada hilo.",
+            Text = "Una U dentro de la canaleta en cada conexión: el hilo entra, sigue un poco al revés de su camino y regresa. Se dibuja en la placa y en 3D y se suma al largo de cada hilo.",
         });
 
         _stack.Children.Add(new TextBlock { Text = "Temperatura", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
