@@ -44,9 +44,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     public TablerosView(IModuleHost host)
     {
         _host = host;
-        // Paquetes .edz que trae el programa y los que importó el usuario.
-        try { LibraryStore.EnsureLoaded(); }
-        catch (Exception ex) { host.SetStatus($"No se pudieron cargar las librerías de fabricante: {ex.Message}"); }
+        // Paquetes .edz que trae el programa y los que importó el usuario: se leen en segundo plano (los de EPLAN pueden
+        // ser grandes) y la pestaña se puede usar mientras tanto; al terminar aparecen en la librería y en los menús.
+        _ = LoadLibrariesAsync();
         // Piezas escaneadas que guarda Diseño 3D como aparato: se cargan al momento y aparecen en «Añadir aparato».
         ModuleExchange.Subscribe(ModuleExchange.LibraryPackageSaved, path => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -616,6 +616,19 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     }
 
     // ------------------------------------------------------------------ panel de la librería
+
+    private async Task LoadLibrariesAsync()
+    {
+        _host.SetStatus("Cargando las librerías de fabricante…");
+        try
+        {
+            var notes = await Task.Run(LibraryStore.EnsureLoaded);
+            FillLibraryMenu();
+            Refresh();
+            _host.SetStatus(notes.Count == 0 ? "Librerías cargadas." : $"Librerías cargadas. Avisos: {string.Join(" ", notes.Take(2))}");
+        }
+        catch (Exception ex) { _host.SetStatus($"No se pudieron cargar las librerías de fabricante: {ex.Message}"); }
+    }
 
     /// <summary>
     /// Pone en el tablero lo elegido en el panel de la librería. Un aparato va a <paramref name="at"/> (soltado en la

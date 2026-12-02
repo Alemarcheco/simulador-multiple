@@ -31,15 +31,23 @@ public static class LibraryStore
         var items = new List<CatalogItem>();
         var notes = new List<string>();
         if (!Directory.Exists(dir)) return new(items, notes);
-        foreach (var f in Directory.EnumerateFiles(dir, "*.edz").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        // Varios paquetes a la vez (cada uno se descomprime y se lee por separado); el resultado, en orden alfabético.
+        var files = Directory.EnumerateFiles(dir, "*.edz").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+        var results = new EdzImporter.Result?[files.Length];
+        var errors = new string?[files.Length];
+        Parallel.For(0, files.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
         {
-            try
+            try { results[i] = EdzImporter.Read(files[i]); }
+            catch (Exception ex) { errors[i] = $"{Path.GetFileName(files[i])}: {ex.Message}"; }
+        });
+        for (var i = 0; i < files.Length; i++)
+        {
+            if (results[i] is { } r)
             {
-                var r = EdzImporter.Read(f);
                 items.AddRange(r.Items);
                 notes.AddRange(r.Notes);
             }
-            catch (Exception ex) { notes.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            if (errors[i] is { } e) notes.Add(e);
         }
         ManufacturerCatalog.Register(items);
         return new(items, notes);

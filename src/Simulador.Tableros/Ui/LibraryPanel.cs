@@ -174,6 +174,7 @@ internal sealed class LibraryPanel : DockPanel
         if (e is null)
         {
             _info.Text = "Nada coincide. Prueba con menos palabras, cambia el filtro o importa la librería del fabricante.";
+            _render.Cancel();
             _preview.Source = null;
             return;
         }
@@ -185,9 +186,7 @@ internal sealed class LibraryPanel : DockPanel
             LibraryEntryKind.Generic => $"{e.Generic!.Name} genérico\n{w:0.#} × {h:0.#} × {d:0.#} mm (ancho × alto × fondo), medidas típicas. Escribe la referencia en sus propiedades.",
             _ => $"{e.Enclosure!.FullReference} ({e.Enclosure.Series})\n{e.Enclosure.Material}, {e.Enclosure.Ip}. Placa {e.Enclosure.PlateWidth:0} × {e.Enclosure.PlateHeight:0} mm.\n{e.Enclosure.Provenance}",
         };
-        var bmp = _render.Show(ModelPreview.SceneOf(e));
-        _preview.Source = null;
-        _preview.Source = bmp;
+        _ = _render.ShowAsync(_preview, e, () => ModelPreview.SceneOf(e));
     }
 
     private void UpdateButtons()
