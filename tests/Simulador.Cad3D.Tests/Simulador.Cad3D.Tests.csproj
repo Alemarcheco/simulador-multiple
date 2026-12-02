@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- USDZ de prueba hecho con usd-core (Datos/generar-pieza-usdz.py), como los que crea el iPhone. -->
     <None Include="Datos\*.usdz" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Paquete .edz (7z) de la librería de Tableros, para abrirlo en Diseño 3D. -->
+    <None Include="..\..\src\Simulador.Tableros\Librerias\ABB_S201-C6.edz" Link="Datos\ABB_S201-C6.edz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -20,6 +20,8 @@ internal sealed class PropertiesPanel : ScrollViewer
     public event Action? DoubleFrontChanged;
     /// <summary>Elegir el armario más pequeño de la marca en el que cabe todo y redistribuir.</summary>
     public event Action? SmallestOfBrandRequested;
+    /// <summary>Cambiar el aparato por un modelo de la librería (null = abrir el buscador).</summary>
+    public event Action<PanelDevice, CatalogItem?>? ReplaceRequested;
 
     /// <summary>Un accesorio ha cambiado de cara: hay que buscarle sitio en la nueva.</summary>
     public event Action<PanelDevice>? PlaceRequested;
@@ -91,7 +93,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(c);
     }
 
-    private void Combo(string label, string[] options, int index, Action<int> set)
+    private void Combo(string label, string[] options, int index, Action<int> set, bool notify = true)
     {
         Label(label);
         var c = new ComboBox { ItemsSource = options, SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -99,7 +101,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         {
             if (_loading || c.SelectedIndex < 0) return;
             set(c.SelectedIndex);
-            Changed?.Invoke(label);
+            if (notify) Changed?.Invoke(label);
         };
         _stack.Children.Add(c);
     }
@@ -111,6 +113,14 @@ internal sealed class PropertiesPanel : ScrollViewer
         Text("Designación", d.Tag, v => d.Tag = v.Trim());
         Text("Descripción", d.Description, v => d.Description = v);
         Text("Referencia del fabricante", d.Reference, v => d.Reference = v, "Marca y código de catálogo");
+        if (d.Location != DeviceLocation.Field)
+        {
+            var swap = new Button { Content = "🔍 Cambiar por otro de la librería…", Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+            ToolTip.SetTip(swap, "Busca en todas las librerías (las de serie, las importadas .edz y STEP y las piezas escaneadas) el aparato que se usó de verdad. "
+                                 + "Se queda en el mismo sitio, con la misma designación, bornes y cables. También con clic derecho o doble clic sobre el aparato.");
+            swap.Click += (_, _) => ReplaceRequested?.Invoke(d, null);
+            _stack.Children.Add(swap);
+        }
         // Librería de fabricante: los modelos del mismo tipo (todos si el aparato es genérico).
         var items = ManufacturerCatalog.All.Where(i => d.Kind == "aparato" || i.Kind == d.Kind).ToList();
         if (items.Count > 0 && d.Location != DeviceLocation.Field)
@@ -118,7 +128,7 @@ internal sealed class PropertiesPanel : ScrollViewer
             var current = ManufacturerCatalog.Find(d.Reference);
             Combo("Modelo de la librería de fabricante", items.Select(i => i.Display).Prepend("— Genérico (medidas típicas) —").ToArray(),
                 current is null ? 0 : items.IndexOf(current) + 1,
-                i => { if (i > 0) ManufacturerCatalog.Apply(d, items[i - 1]); });
+                i => { if (i > 0) ReplaceRequested?.Invoke(d, items[i - 1]); }, notify: false);
             if (current is not null)
                 _stack.Children.Add(new TextBlock
                 {
@@ -286,6 +296,14 @@ internal sealed class PropertiesPanel : ScrollViewer
         var arrange = new Button { Content = "Redistribuir en esta medida", Margin = new Thickness(0, 6, 0, 0) };
         arrange.Click += (_, _) => ArrangeRequested?.Invoke();
         _stack.Children.Add(arrange);
+
+        _stack.Children.Add(new TextBlock { Text = "Cableado", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
+        Number("Reserva de cable en cada conexión (mm, 0 = sin)", doc.WireReserve, 0, 500, v => doc.WireReserve = v, 10);
+        _stack.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7,
+            Text = "Lazo junto a cada borne: el hilo pasa un poco más allá y regresa. Se dibuja en 3D y se suma al largo de cada hilo.",
+        });
 
         _stack.Children.Add(new TextBlock { Text = "Temperatura", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
         Number("Temperatura ambiente (°C)", e.AmbientC, -20, 60, v => e.AmbientC = v);

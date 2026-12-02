@@ -25,6 +25,12 @@ public sealed class PanelDocument
     public Schematic? Schematic { get; set; }
     /// <summary>Informe de la importación desde un plano PDF (lo encontrado y lo supuesto). Vacío si no viene de un PDF.</summary>
     public List<string> ImportNotes { get; set; } = [];
+    /// <summary>
+    /// Reserva de cable en cada conexión (mm): el lazo que se deja junto al borne (el hilo pasa un poco más allá y
+    /// vuelve) para poder rehacer la punta o cambiar el aparato sin tender un hilo nuevo. 0 = sin reserva.
+    /// </summary>
+    public double WireReserve { get; set; } = DefaultWireReserve;
+    public const double DefaultWireReserve = 80;
 
     public PanelDevice? FindDevice(Guid id) => Devices.FirstOrDefault(d => d.Id == id);
     public PanelDevice? FindTag(string tag) => Devices.FirstOrDefault(d => string.Equals(d.Tag, tag, StringComparison.OrdinalIgnoreCase));
@@ -297,6 +303,8 @@ public sealed class PanelWire
     public string Color { get; set; } = "Rojo";
     /// <summary>Longitud por las canaletas más la reserva de las puntas (mm). Lo rellena <see cref="DuctRouter"/>.</summary>
     public double Length { get; set; }
+    /// <summary>Parte de <see cref="Length"/> que es reserva de cable (los lazos de las dos puntas, mm).</summary>
+    public double Reserve { get; set; }
 }
 
 /// <summary>Cable de campo: sale de una regleta del tablero hacia un receptor o captador de fuera.</summary>

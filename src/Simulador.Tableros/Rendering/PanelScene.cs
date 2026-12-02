@@ -115,6 +115,18 @@ public sealed class PanelScene
                 if (points.Count < 2) continue;
                 var color = WireColor(r.Wire.Color);
                 var pts = points.Select((p, i) => P(p.X, p.Y, i == 0 || i == points.Count - 1 ? TerminalDepth(doc, p, rear) : ductDepth)).ToList();
+                // Reserva de cable: un lazo junto a cada borne (el hilo se adelanta, da la vuelta y regresa).
+                if (doc.WireReserve > 0)
+                {
+                    if (IsTerminal(doc, points[0], rear))
+                        pts = [.. ReserveLoop(doc, points[0], points[1], TerminalDepth(doc, points[0], rear), P), .. pts.Skip(1)];
+                    if (IsTerminal(doc, points[^1], rear))
+                    {
+                        var loop = ReserveLoop(doc, points[^1], points[^2], TerminalDepth(doc, points[^1], rear), P);
+                        loop.Reverse();
+                        pts = [.. pts.Take(pts.Count - 1), .. loop];
+                    }
+                }
                 for (var i = 0; i + 1 < pts.Count; i++) Lines.Add((pts[i], pts[i + 1], color, 1.6f));
             }
         }
@@ -164,6 +176,27 @@ public sealed class PanelScene
             var z = H / 2;
             Lines.Add((new Vector3((float)(mx + 0.02), (float)(plateY - 0.03), (float)z), new Vector3(0.01f, 0.01f, (float)z), 0xFF505860, 3f));
         }
+    }
+
+    /// <summary>¿Es este punto un borne de un aparato de la placa (y no el paso a la otra cara)?</summary>
+    private static bool IsTerminal(PanelDocument doc, (double X, double Y) p, bool rear) =>
+        doc.PlateOf(rear).Any(d => p.X >= d.X - 0.5 && p.X <= d.X + d.Width + 0.5 && (Math.Abs(p.Y - d.Y) < 0.5 || Math.Abs(p.Y - d.Y - d.Height) < 0.5));
+
+    /// <summary>
+    /// Puntos 3D del lazo de reserva que sale del borne <paramref name="t"/> hacia <paramref name="next"/>: avanza por
+    /// el primer tramo y se curva hacia fuera de la placa (hacia la puerta) antes de volver a su camino.
+    /// </summary>
+    private static List<Vector3> ReserveLoop(PanelDocument doc, (double X, double Y) t, (double X, double Y) next, double depth, Func<double, double, double, Vector3> P)
+    {
+        double dx = next.X - t.X, dy = next.Y - t.Y;
+        var len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-6) return [P(t.X, t.Y, depth)];
+        double ux = dx / len, uy = dy / len;
+        var r = doc.WireReserve / (2 * Math.PI);
+        var advance = Math.Min(r, len / 2);
+        return DuctRouter.ReserveLoop(doc.WireReserve, advance)
+            .Select(q => P(t.X + ux * q.Along, t.Y + uy * q.Along, depth + q.Out / 1000))
+            .ToList();
     }
 
     private static double TerminalDepth(PanelDocument doc, (double X, double Y) p, bool rear)

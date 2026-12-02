@@ -232,7 +232,14 @@ public static partial class PlanImporter
             doc.Devices.Add(MakeDevice(f));
 
         // Librerías de fabricante: por referencia o por el texto que hay junto a la designación.
-        var catalog = CatalogMatcher.Apply(plan, doc);
+        // Si algo del plano confunde a la asociación, se importa igual sin librería (y lo dice el informe).
+        List<CatalogMatcher.Match> catalog;
+        try { catalog = CatalogMatcher.Apply(plan, doc); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            catalog = [];
+            result.Notes.Add($"No se pudieron asociar los aparatos a la librería de fabricante: {ex.Message}");
+        }
 
         // Potenciales: une los extremos que comparten borne (un renglón de la lista = un potencial).
         var nets = BuildNets(links, doc);

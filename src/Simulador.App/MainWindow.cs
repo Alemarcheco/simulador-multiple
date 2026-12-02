@@ -68,10 +68,10 @@ public sealed class MainWindow : Window, IModuleHost
         else
         {
             var tabs = BuildTabs(modules);
-            // Barra de menús arriba (Archivo, Editar…): sus órdenes vienen del simulador que se está viendo.
+            // Barra de menús (Archivo, Editar…) justo debajo de la fila de pestañas: sus órdenes vienen
+            // del simulador que se está viendo. La plantilla "shell" la coloca a partir de Tag.
             var menus = new BarraMenus(() => tabs.SelectedContent as Control, () => tabs.SelectedIndex = 0, this, ShowHelp);
-            DockPanel.SetDock(menus, Dock.Top);
-            root.Children.Add(menus);
+            tabs.Tag = menus;
             root.Children.Add(tabs);
             // Cualquier cambio de pestaña o sub-pestaña puede cambiar las órdenes disponibles.
             AddHandler(Avalonia.Controls.Primitives.SelectingItemsControl.SelectionChangedEvent, (_, _) => menus.Refresh());

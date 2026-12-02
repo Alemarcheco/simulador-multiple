@@ -24,6 +24,27 @@ public static class DuctRouter
     /// <summary>Bucle de la manguera de la puerta, por la bisagra (mm).</summary>
     public const double DoorLoop = 300;
 
+    /// <summary>
+    /// Lazo de reserva junto a un borne, en el plano que forman la dirección hacia la canaleta y la normal a la placa:
+    /// el hilo sale del borne, se adelanta un poco, da la vuelta hacia fuera y regresa para seguir a la canaleta.
+    /// Devuelve puntos (avance hacia la canaleta, separación de la placa) en mm, desde el borne (0, 0) hasta
+    /// (<paramref name="advance"/>, 0). La curva mide la reserva más el avance.
+    /// </summary>
+    public static List<(double Along, double Out)> ReserveLoop(double reserve, double advance, int samples = 32)
+    {
+        var pts = new List<(double, double)>();
+        if (reserve <= 0) return [(0, 0), (advance, 0)];
+        // Bucle de radio r: lo que añade al avance en línea recta es casi su circunferencia (2πr).
+        var r = reserve / (2 * Math.PI);
+        for (var i = 0; i <= samples; i++)
+        {
+            var s = (double)i / samples;
+            var a = 2 * Math.PI * s;
+            pts.Add((advance * s + r * Math.Sin(a), r * (1 - Math.Cos(a))));
+        }
+        return pts;
+    }
+
     /// <summary>Rehace <see cref="PanelDocument.Wires"/> desde el esquema guardado y calcula longitudes.</summary>
     public static List<WireRoute> Rebuild(PanelDocument doc)
     {
@@ -139,7 +160,8 @@ public static class DuctRouter
             }
             if (fromDoor) len += DoorLeg(doc, w.From);
             if (toDoor) len += DoorLeg(doc, w.To);
-            w.Length = Math.Round(len + 2 * EndAllowance);
+            w.Reserve = 2 * Math.Max(0, doc.WireReserve);
+            w.Length = Math.Round(len + 2 * EndAllowance + w.Reserve);
             routes.Add(route);
         }
         return routes;

@@ -25,6 +25,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private readonly PanelCanvas _faces = new(PanelCanvas.Mode.Faces);
     private readonly Panel3DView _view3d = new();
     private readonly PropertiesPanel _props = new();
+    private readonly LibraryPanel _library = new();
+    private readonly ToggleButton _showLibrary = new() { Content = "📚 Librería", IsChecked = true };
     private readonly TabControl _tabs = new();
     private readonly ContentControl _wireTab = new(), _terminalTab = new(), _bomTab = new(), _checksTab = new();
     private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -69,6 +71,19 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }
         _props.Changed += Commit;
         _props.PlaceRequested += d => AutoLayout.PlaceAccessory(_doc, d);
+        _props.ReplaceRequested += (d, item) => { if (item is null) _ = ReplaceAsync(d); else Replace(d, item); };
+        foreach (var canvas in Canvases)
+        {
+            canvas.DeviceMenuRequested += d => DeviceMenu(canvas, d);
+            canvas.DoubleTapped += (_, _) => { if (canvas.Selected is PanelDevice d) _ = ReplaceAsync(d); };
+        }
+        // Panel de la librería (izquierda): poner, cambiar el seleccionado, importar y arrastrar al tablero.
+        _library.AddRequested += e => AddFromLibrary(e, null, null);
+        _library.ReplaceRequested += (d, e) => { if (e.Item is { } item) Replace(d, item); };
+        _library.ImportRequested += () => _ = ImportLibraryAsync();
+        _plate.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Plate, at);
+        _door.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Door, at);
+        _view3d.LibraryDropped += e => AddFromLibrary(e, null, null);
         _props.ArrangeRequested += () => { AutoLayout.Arrange(_doc, chooseEnclosure: false); Commit("Redistribuir"); };
         _props.SmallestOfBrandRequested += () =>
         {
@@ -103,6 +118,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         var right = new Border { Width = 270, Child = _props, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1, 0, 0, 0) };
         SetDock(right, Dock.Right);
         Children.Add(right);
+        var left = new Border { Width = 290, Child = _library, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(0, 0, 1, 0) };
+        SetDock(left, Dock.Left);
+        Children.Add(left);
+        _showLibrary.IsCheckedChanged += (_, _) => left.IsVisible = _showLibrary.IsChecked == true;
 
         _tabs.ItemsSource = new[]
         {
@@ -135,6 +154,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             return b;
         }
 
+        bar.Children.Add(_showLibrary);
+        ToolTip.SetTip(_showLibrary, "Muestra u oculta la librería a la izquierda: aparatos genéricos, de fabricante, importados y escaneados, y cajas y armarios.");
         var add = new Button { Content = "🧩 Añadir aparato ▾", Margin = new Thickness(0, 0, 4, 0) };
         var flyout = new MenuFlyout();
         foreach (var group in DeviceLibrary.Placeable.Where(m => !DeviceLibrary.IsEnclosureAccessory(m.Kind)).GroupBy(m => m.Location))
@@ -271,6 +292,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private void OnSelection(PanelCanvas source)
     {
         _props.Show(_doc, source.Selected);
+        _library.SetSelectedDevice(source.Selected as PanelDevice);
         foreach (var other in Canvases)
             if (other != source && other.Selected is not null) other.Select(null, notify: false);
     }
@@ -298,9 +320,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         foreach (var c in Canvases) c.Load(_doc, _routes, problems);
         _view3d.Load(_doc, _routes);
         _props.Show(_doc, ActiveCanvas.Selected);
+        _library.SetSelectedDevice(ActiveCanvas.Selected as PanelDevice);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
-        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas (incluye 60 mm por punta).");
+        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (el lazo junto al borne; se cambia en las propiedades del armario).");
         _terminalTab.Content = new ScrollViewer
         {
             Content = new StackPanel
@@ -376,6 +399,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     /// <summary>Librerías por fabricante, en submenús por marca (se rehace al importar un .edz).</summary>
     private void FillLibraryMenu()
     {
+        _library.Reload();
         if (_addFlyout is not { } flyout) return;
         while (flyout.Items.Count > _libraryStart) flyout.Items.RemoveAt(flyout.Items.Count - 1);
         foreach (var brand in ManufacturerCatalog.Brands.Where(b => ManufacturerCatalog.OfBrand(b).Any(i => !DeviceLibrary.IsEnclosureAccessory(i.Kind))))
@@ -528,6 +552,72 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         flyout.Items.Add(auto);
         button.Flyout = flyout;
         return button;
+    }
+
+    // ------------------------------------------------------------------ panel de la librería
+
+    /// <summary>
+    /// Pone en el tablero lo elegido en el panel de la librería. Un aparato va a <paramref name="at"/> (soltado en la
+    /// placa o la puerta) o al primer hueco libre; un armario cambia la caja del tablero.
+    /// </summary>
+    private void AddFromLibrary(LibraryEntry entry, DeviceLocation? location, (double X, double Y)? at)
+    {
+        if (entry.Enclosure is { } model)
+        {
+            var e = _doc.Enclosure;
+            model.ApplyTo(e);
+            foreach (var c in Canvases) c.Fit();
+            _view3d.ResetView();
+            var warn = e.DoubleFront && !model.FloorStanding ? " Ojo: es mural y el doble frente pide un armario de pie." : "";
+            Commit($"Armario: {model.FullReference} ({model.Height:0} × {model.Width:0} × {model.Depth:0} mm). Pulsa «⚙ Distribuir» si quieres recolocar los aparatos.{warn}");
+            _plate.Select(null);
+            return;
+        }
+        var d = LibraryIndex.AddDevice(_doc, entry, Rear, location, at);
+        // Desde la vista 3D se queda en la 3D, para verlo montado; si no, se va a la placa o a la puerta.
+        if (_tabs.SelectedIndex != View3DTabIndex) _tabs.SelectedIndex = PlaceOf(d).Tab;
+        var outside = d.Location == DeviceLocation.Plate && d.X >= _doc.Enclosure.PlateWidth;
+        Commit($"Añadido {d.Tag} ({(d.Reference is { Length: > 0 } r ? r : entry.Title)})"
+               + (outside ? ". No cabía en ningún carril: está a la derecha de la placa, arrástralo a su sitio." : ""));
+        PlaceOf(d).Canvas.Select(d);
+    }
+
+    // ------------------------------------------------------------------ cambiar un aparato por otro de la librería
+
+    private void DeviceMenu(PanelCanvas canvas, PanelDevice d)
+    {
+        var swap = new MenuItem { Header = "🔍 Cambiar por otro de la librería…" };
+        swap.Click += (_, _) => _ = ReplaceAsync(d);
+        var delete = new MenuItem { Header = "🗑 Borrar" };
+        delete.Click += (_, _) => DeleteSelected();
+        var menu = new ContextMenu { Items = { new MenuItem { Header = $"{d.Tag} · {(d.Reference is { Length: > 0 } r ? r : d.Description)}", IsEnabled = false }, new Separator(), swap, delete } };
+        menu.Open(canvas);
+    }
+
+    /// <summary>Abre el buscador de librerías para el aparato y lo cambia por el modelo elegido.</summary>
+    private async Task ReplaceAsync(PanelDevice d)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner || !_doc.Devices.Contains(d)) return;
+        while (true)
+        {
+            var choice = await new ReplaceDeviceDialog(d).ShowDialog<ReplaceChoice?>(owner);
+            if (choice is null) return;
+            if (choice.ImportFirst)
+            {
+                await ImportLibraryAsync();
+                continue;
+            }
+            if (choice.Item is { } item) Replace(d, item);
+            return;
+        }
+    }
+
+    private void Replace(PanelDevice d, CatalogItem item)
+    {
+        var r = DeviceSwap.Replace(_doc, d, item);
+        Commit(r.Warnings.Count == 0 ? r.Message : $"{r.Message}. {string.Join(" ", r.Warnings)}");
+        PlaceOf(d).Canvas.Select(d, notify: false);
+        _props.Show(_doc, d);
     }
 
     private void AddRail()

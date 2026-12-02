@@ -117,9 +117,9 @@ public static class Reports
             .OrderBy(w => int.TryParse(w.Number, out var n) ? n : -1).ThenBy(w => w.Number)
             .Select((w, i) => (IReadOnlyList<string>)
             [
-                (i + 1).ToString(), w.Number, w.From.ToString(), w.To.ToString(), N(w.Section), w.Color, N(w.Length, "0"), w.Kind.ToString(),
+                (i + 1).ToString(), w.Number, w.From.ToString(), w.To.ToString(), N(w.Section), w.Color, N(w.Length, "0"), N(w.Reserve, "0"), w.Kind.ToString(),
             ]).ToList();
-        return new ReportTable("Lista de cableado", ["Nº", "Hilo", "Desde", "Hasta", "Sección (mm²)", "Color", "Longitud (mm)", "Tipo"], rows);
+        return new ReportTable("Lista de cableado", ["Nº", "Hilo", "Desde", "Hasta", "Sección (mm²)", "Color", "Longitud (mm)", "De ella, reserva (mm)", "Tipo"], rows);
     }
 
     /// <summary>Plano de bornes: cada borne de regleta, qué hilo le llega por dentro y qué cable sale por fuera.</summary>

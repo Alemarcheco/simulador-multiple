@@ -24,6 +24,7 @@ internal sealed class PanelCanvas : Control
     private double _scale = 1, _ox, _oy;
     private bool _userZoom;
     private Point? _panFrom;
+    private Point? _rightPress;
     private (object Item, double Dx, double Dy, double X0, double Y0)? _drag;
     private bool _moved;
 
@@ -35,12 +36,66 @@ internal sealed class PanelCanvas : Control
     /// <summary>El usuario ha movido algo (hay que rehacer el cableado).</summary>
     public event Action<string>? Modified;
     public event Action<string>? Hint;
+    /// <summary>Clic derecho sobre un aparato (sin arrastrar): menú del aparato.</summary>
+    public event Action<PanelDevice>? DeviceMenuRequested;
+    /// <summary>
+    /// Se ha soltado algo del panel de la librería. Para un aparato, la posición (mm, esquina superior izquierda) ya
+    /// ajustada al carril; para un armario, null.
+    /// </summary>
+    public event Action<LibraryEntry, (double X, double Y)?>? LibraryDropped;
+    /// <summary>Silueta del aparato que se está arrastrando desde la librería.</summary>
+    private PanelDevice? _dropGhost;
 
     public PanelCanvas(Mode mode)
     {
         _mode = mode;
         Focusable = true;
         ClipToBounds = true;
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnLibraryDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => { _dropGhost = null; InvalidateVisual(); });
+        AddHandler(DragDrop.DropEvent, OnLibraryDrop);
+    }
+
+    // ------------------------------------------------------------------ soltar desde la librería
+
+    private static LibraryEntry? DraggedEntry(DragEventArgs e) => e.Data.Get(LibraryPanel.DragFormat) as LibraryEntry;
+
+    /// <summary>Dónde quedaría el aparato: centrado en el ratón y con el mismo imán que al moverlo.</summary>
+    private PanelDevice? DropGhostAt(LibraryEntry entry, Point p)
+    {
+        if (!entry.IsDevice) return null;
+        var (w, h, depth) = entry.Size;
+        var g = new PanelDevice
+        {
+            Width = w, Height = h, Depth = depth, Rear = Rear,
+            OnRail = entry.Generic?.OnRail ?? entry.Item!.OnRail,
+            Location = _mode == Mode.Door ? DeviceLocation.Door : DeviceLocation.Plate,
+        };
+        var (x, y) = ToMm(p);
+        (g.X, g.Y) = Snap(g, x - w / 2, y - h / 2);
+        return g;
+    }
+
+    private void OnLibraryDragOver(object? sender, DragEventArgs e)
+    {
+        if (DraggedEntry(e) is not { } entry) { e.DragEffects = DragDropEffects.None; return; }
+        e.DragEffects = DragDropEffects.Copy;
+        _dropGhost = DropGhostAt(entry, e.GetPosition(this));
+        Hint?.Invoke(entry.IsDevice
+            ? $"Suelta para poner «{entry.Title}» {(_mode == Mode.Door ? "en la puerta" : "en la placa")}."
+            : $"Suelta para usar el armario {entry.Title}.");
+        InvalidateVisual();
+    }
+
+    private void OnLibraryDrop(object? sender, DragEventArgs e)
+    {
+        _dropGhost = null;
+        InvalidateVisual();
+        if (DraggedEntry(e) is not { } entry) return;
+        var g = DropGhostAt(entry, e.GetPosition(this));
+        LibraryDropped?.Invoke(entry, g is null ? null : (g.X, g.Y));
+        e.Handled = true;
     }
 
     public void Load(PanelDocument doc, IReadOnlyList<WireRoute> routes, IEnumerable<string> problemTags)
@@ -151,6 +206,9 @@ internal sealed class PanelCanvas : Control
         ctx.DrawRectangle(EnclosureFill, new Pen(Brushes.DimGray, 2), outer, 4, 4);
         if (_mode == Mode.Plate) RenderPlate(ctx);
         else RenderDoor(ctx);
+        if (_dropGhost is { } g)
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(60, 0x1F, 0x6F, 0xEB)), new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x6F, 0xEB)), 2, new DashStyle([4, 3], 0)),
+                R(g.X, g.Y, g.Width, g.Height));
         DrawText(ctx, (e.Reference is null ? "" : $"{e.Brand} {e.Reference} · ") + $"{e.Width:0} × {e.Height:0} × {e.Depth:0} mm (an × al × f) · placa {e.PlateWidth:0} × {e.PlateHeight:0}", outer.BottomLeft + new Point(0, 4), 11, Brushes.DimGray);
     }
 
@@ -466,6 +524,7 @@ internal sealed class PanelCanvas : Control
         if (pt.Properties.IsMiddleButtonPressed || pt.Properties.IsRightButtonPressed)
         {
             _panFrom = pt.Position;
+            _rightPress = pt.Properties.IsRightButtonPressed ? pt.Position : null;
             e.Pointer.Capture(this);
             return;
         }
@@ -573,6 +632,21 @@ internal sealed class PanelCanvas : Control
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
         _panFrom = null;
+        // Clic derecho quieto sobre un aparato: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
+        if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
+        {
+            _rightPress = null;
+            var p = e.GetPosition(this);
+            if (Math.Abs(p.X - rp.X) + Math.Abs(p.Y - rp.Y) < 5)
+            {
+                var (x, y) = ToMm(p);
+                if (HitTest(x, y) is PanelDevice d)
+                {
+                    Select(d);
+                    DeviceMenuRequested?.Invoke(d);
+                }
+            }
+        }
         if (_drag is { } drag && _moved)
         {
             var name = drag.Item switch { PanelDevice d => d.Tag, DinRail => "carril", Duct => "canaleta", _ => "" };
