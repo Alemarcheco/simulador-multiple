@@ -66,6 +66,12 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _plate.Hint += t => _host.SetStatus(t);
         _door.Hint += t => _host.SetStatus(t);
         _props.Changed += Commit;
+        _props.ReplaceRequested += (d, item) => { if (item is null) _ = ReplaceAsync(d); else Replace(d, item); };
+        foreach (var canvas in new[] { _plate, _door })
+        {
+            canvas.DeviceMenuRequested += d => DeviceMenu(canvas, d);
+            canvas.DoubleTapped += (_, _) => { if (canvas.Selected is PanelDevice d) _ = ReplaceAsync(d); };
+        }
         _props.ArrangeRequested += () => { AutoLayout.Arrange(_doc, chooseEnclosure: false); Commit("Redistribuir"); };
         _props.SmallestOfBrandRequested += () =>
         {
@@ -439,6 +445,44 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _tabs.SelectedIndex = d.Location == DeviceLocation.Door ? 1 : 0;
         Commit($"Añadido {d.Tag} ({it.FullReference})");
         (d.Location == DeviceLocation.Door ? _door : _plate).Select(d);
+    }
+
+    // ------------------------------------------------------------------ cambiar un aparato por otro de la librería
+
+    private void DeviceMenu(PanelCanvas canvas, PanelDevice d)
+    {
+        var swap = new MenuItem { Header = "🔍 Cambiar por otro de la librería…" };
+        swap.Click += (_, _) => _ = ReplaceAsync(d);
+        var delete = new MenuItem { Header = "🗑 Borrar" };
+        delete.Click += (_, _) => DeleteSelected();
+        var menu = new ContextMenu { Items = { new MenuItem { Header = $"{d.Tag} · {(d.Reference is { Length: > 0 } r ? r : d.Description)}", IsEnabled = false }, new Separator(), swap, delete } };
+        menu.Open(canvas);
+    }
+
+    /// <summary>Abre el buscador de librerías para el aparato y lo cambia por el modelo elegido.</summary>
+    private async Task ReplaceAsync(PanelDevice d)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner || !_doc.Devices.Contains(d)) return;
+        while (true)
+        {
+            var choice = await new ReplaceDeviceDialog(d).ShowDialog<ReplaceChoice?>(owner);
+            if (choice is null) return;
+            if (choice.ImportFirst)
+            {
+                await ImportLibraryAsync();
+                continue;
+            }
+            if (choice.Item is { } item) Replace(d, item);
+            return;
+        }
+    }
+
+    private void Replace(PanelDevice d, CatalogItem item)
+    {
+        var r = DeviceSwap.Replace(_doc, d, item);
+        Commit(r.Warnings.Count == 0 ? r.Message : $"{r.Message}. {string.Join(" ", r.Warnings)}");
+        (d.Location == DeviceLocation.Door ? _door : _plate).Select(d, notify: false);
+        _props.Show(_doc, d);
     }
 
     private void AddRail()

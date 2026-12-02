@@ -24,6 +24,7 @@ internal sealed class PanelCanvas : Control
     private double _scale = 1, _ox, _oy;
     private bool _userZoom;
     private Point? _panFrom;
+    private Point? _rightPress;
     private (object Item, double Dx, double Dy, double X0, double Y0)? _drag;
     private bool _moved;
 
@@ -35,6 +36,8 @@ internal sealed class PanelCanvas : Control
     /// <summary>El usuario ha movido algo (hay que rehacer el cableado).</summary>
     public event Action<string>? Modified;
     public event Action<string>? Hint;
+    /// <summary>Clic derecho sobre un aparato (sin arrastrar): menú del aparato.</summary>
+    public event Action<PanelDevice>? DeviceMenuRequested;
 
     public PanelCanvas(Mode mode)
     {
@@ -321,6 +324,7 @@ internal sealed class PanelCanvas : Control
         if (pt.Properties.IsMiddleButtonPressed || pt.Properties.IsRightButtonPressed)
         {
             _panFrom = pt.Position;
+            _rightPress = pt.Properties.IsRightButtonPressed ? pt.Position : null;
             e.Pointer.Capture(this);
             return;
         }
@@ -412,6 +416,21 @@ internal sealed class PanelCanvas : Control
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
         _panFrom = null;
+        // Clic derecho quieto sobre un aparato: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
+        if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
+        {
+            _rightPress = null;
+            var p = e.GetPosition(this);
+            if (Math.Abs(p.X - rp.X) + Math.Abs(p.Y - rp.Y) < 5)
+            {
+                var (x, y) = ToMm(p);
+                if (HitTest(x, y) is PanelDevice d)
+                {
+                    Select(d);
+                    DeviceMenuRequested?.Invoke(d);
+                }
+            }
+        }
         if (_drag is { } drag && _moved)
         {
             var name = drag.Item switch { PanelDevice d => d.Tag, DinRail => "carril", Duct => "canaleta", _ => "" };
