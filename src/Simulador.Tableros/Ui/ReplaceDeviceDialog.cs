@@ -1,13 +1,8 @@
-using System.Numerics;
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Simulador.Core.Rendering;
 using Simulador.Tableros.Model;
 
 namespace Simulador.Tableros.Ui;
@@ -30,8 +25,7 @@ internal sealed class ReplaceDeviceDialog : Window
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Width = PreviewW };
     private readonly TextBlock _count = new() { FontSize = 12, Opacity = 0.7 };
     private readonly Button _ok = new() { Content = "Cambiar", IsDefault = true, IsEnabled = false };
-    private readonly ZBufferRasterizer _ras = new() { Ambient = 0.5f, Supersampling = 2 };
-    private WriteableBitmap? _bitmap;
+    private readonly ModelPreview _render = new(PreviewW, PreviewH);
 
     public ReplaceDeviceDialog(PanelDevice device)
     {
@@ -148,44 +142,10 @@ internal sealed class ReplaceDeviceDialog : Window
         Render(it);
     }
 
-    /// <summary>Vista previa: el modelo 3D de la librería o, si no trae, una caja con su medida.</summary>
     private void Render(CatalogItem it)
     {
-        var mesh = it.Mesh ?? BoxMesh(it.Width, it.Height, it.Depth, DeviceLibrary.Get(it.Kind).Body);
-        // Ejes de la malla: X ancho, Y hacia fuera, Z arriba. En la vista, el frente mira a la cámara.
-        static Vector3 P(Vector3 v) => new(v.X / 1000, -v.Y / 1000, v.Z / 1000);
-        var min = new Vector3(mesh.Min.X, -mesh.Max.Y, mesh.Min.Z) / 1000;
-        var max = new Vector3(mesh.Max.X, -mesh.Min.Y, mesh.Max.Z) / 1000;
-        var cam = new OrbitCamera { Yaw = -62, Pitch = 18, FieldOfView = 30, MinPitch = -60, Target = (min + max) / 2 };
-        cam.Distance = Math.Max(1e-3, (max - min).Length()) / (2 * Math.Tan(cam.FieldOfView * Math.PI / 360)) * 1.2;
-        _ras.Resize(PreviewW, PreviewH);
-        _ras.Begin(cam, 0xFFF4F6F8, 0xFFDDE3EA);
-        foreach (var (a, b, c, col) in mesh.Triangles) _ras.DrawTriangle(new Triangle(P(a), P(b), P(c), col));
-        _ras.End();
-        _bitmap ??= new WriteableBitmap(new PixelSize(PreviewW, PreviewH), new Avalonia.Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-        using (var fb = _bitmap.Lock())
-        {
-            var bytes = MemoryMarshal.AsBytes(_ras.Pixels.AsSpan());
-            for (var y = 0; y < PreviewH; y++)
-                unsafe
-                {
-                    bytes.Slice(y * PreviewW * 4, PreviewW * 4).CopyTo(new Span<byte>((byte*)fb.Address + (long)y * fb.RowBytes, PreviewW * 4));
-                }
-        }
+        var bmp = _render.Show(ModelPreview.MeshOf(it));
         _preview.Source = null;
-        _preview.Source = _bitmap;
-    }
-
-    private static DeviceMesh BoxMesh(double w, double h, double d, uint color)
-    {
-        var m = new DeviceMesh();
-        Vector3 V(int i) => new((i & 1) == 0 ? 0 : (float)w, (i & 2) == 0 ? 0 : (float)d, (i & 4) == 0 ? 0 : (float)h);
-        int[][] faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
-        foreach (var f in faces)
-        {
-            m.Add(V(f[0]), V(f[1]), V(f[2]), color);
-            m.Add(V(f[0]), V(f[2]), V(f[3]), color);
-        }
-        return m.Seal();
+        _preview.Source = bmp;
     }
 }

@@ -112,7 +112,7 @@ public static class DeviceSwap
             warnings.Add($"Tiene {d.Depth:0} mm de fondo y el armario deja {e.UsableDepth:0} mm: no cierra la puerta.");
     }
 
-    private static string Normalize(string s)
+    internal static string Normalize(string s)
     {
         var sb = new StringBuilder(s.Length);
         foreach (var c in s.Normalize(NormalizationForm.FormD))
