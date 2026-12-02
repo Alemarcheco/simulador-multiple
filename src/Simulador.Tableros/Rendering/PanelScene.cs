@@ -57,6 +57,22 @@ public sealed class PanelScene
         return s;
     }
 
+    /// <summary>
+    /// Un trozo de canaleta o bandeja suelto, dibujado como en el tablero (con sus ranuras y su tapa), para la vista
+    /// previa de la librería. Mismos ejes que <see cref="Device"/>.
+    /// </summary>
+    public static PanelScene DuctPiece(DuctModel model, double length = 300)
+    {
+        var s = new PanelScene();
+        var k = new Duct { X = 0, Y = 0, Length = length };
+        model.ApplyTo(k);
+        var h = k.Width / 1000;
+        s.DuctModel3D(k, (x, y, depth) => new Vector3((float)(x / 1000), (float)-depth, (float)(h - y / 1000)));
+        s.Labels.Clear();
+        s.Seal();
+        return s;
+    }
+
     /// <summary>Encuadre: la caja que envuelve todos los triángulos.</summary>
     private void Seal()
     {

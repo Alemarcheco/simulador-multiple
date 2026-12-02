@@ -81,8 +81,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _library.AddRequested += e => AddFromLibrary(e, null, null);
         _library.ReplaceRequested += (d, e) => { if (e.Item is { } item) Replace(d, item); };
         _library.ImportRequested += () => _ = ImportLibraryAsync();
-        _plate.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Plate, at);
-        _door.LibraryDropped += (e, at) => AddFromLibrary(e, DeviceLocation.Door, at);
+        _plate.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
+        _door.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
+        _faces.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
         _view3d.LibraryDropped += e => AddFromLibrary(e, null, null);
         // Archivos arrastrados desde el Explorador: sobre la placa o la puerta se importan y se colocan; en el resto
         // de la ventana solo se añaden a la librería.
@@ -645,6 +646,14 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             var warn = e.DoubleFront && !model.FloorStanding ? " Ojo: es mural y el doble frente pide un armario de pie." : "";
             Commit($"Armario: {model.FullReference} ({model.Height:0} × {model.Width:0} × {model.Depth:0} mm). Pulsa «⚙ Distribuir» si quieres recolocar los aparatos.{warn}");
             _plate.Select(null);
+            return;
+        }
+        if (entry.Duct is { } duct)
+        {
+            var k = LibraryIndex.AddDuct(_doc, duct, Rear, at: at);
+            if (_tabs.SelectedIndex != View3DTabIndex) _tabs.SelectedIndex = 0;
+            Commit($"Añadida {DuctModel.StyleName(duct.Style).ToLowerInvariant()} {duct.FullReference}. El largo y si va vertical se cambian en sus propiedades, a la derecha.");
+            _plate.Select(k);
             return;
         }
         var d = LibraryIndex.AddDevice(_doc, entry, Rear, location, at);
