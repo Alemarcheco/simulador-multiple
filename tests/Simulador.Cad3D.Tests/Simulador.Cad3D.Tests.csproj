@@ -25,4 +25,7 @@
     <ProjectReference Include="..\..\src\Simulador.Circuitos\Simulador.Circuitos.csproj" />
     <ProjectReference Include="..\..\src\Simulador.Cad3D\Simulador.Cad3D.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Simulador.Core.Tests\EplanMacroFixture.cs" Link="EplanMacroFixture.cs" />
+  </ItemGroup>
 </Project>

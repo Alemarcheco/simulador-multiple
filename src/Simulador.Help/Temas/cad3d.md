@@ -55,13 +55,17 @@ La operación de texto escribe letras con una fuente de Windows. Elige la altura
 - **Usarla en un tablero**: `Guardar como aparato…` la guarda en la librería de **Tableros eléctricos** con su marca, referencia, tipo y la cara que se apoya en la placa (la de abajo o la de atrás). Aparece al momento en `🧩 Añadir aparato › Librería <marca>` con su forma y sus colores.
 - **Pasar el archivo del iPhone al PC**: en la app, *Compartir* → iCloud Drive, correo o AirDrop; o con el cable desde la app *Dispositivos Apple* / iTunes de Windows, en *Archivos*.
 
-## Abrir paquetes EDZ (EPLAN)
-<!-- palabras: edz, eplan, data portal, paquete, librería, libreria, fabricante, modelo 3d, aparato, tablero, abrir -->
-`Abrir EDZ…` (o **Archivo › Abrir paquete EDZ (EPLAN)…**, o **Archivo › Abrir…** eligiendo un `.edz`) muestra el modelo 3D de los paquetes `.edz`: los de **EPLAN Data Portal** y los de la librería de **Tableros eléctricos** (`%AppData%\SimuladorMultiple\Librerias` y la carpeta `Librerias` del programa). Puedes elegir varios a la vez: salen en fila, uno por pieza, con el nombre «marca referencia».
+## Abrir modelos 3D: EDZ, STEP, ZIP, EMA, OBJ, STL…
+<!-- palabras: edz, eplan, data portal, paquete, librería, libreria, fabricante, modelo 3d, aparato, tablero, abrir, step, stp, zip, ema, macro, arrastrar, soltar, obj, stl, glb, usdz, solidworks, sldprt -->
+`Abrir modelo 3D…` (o **Archivo › Importar modelos 3D…**, o **Archivo › Abrir…**) añade al diseño el modelo de uno o varios archivos. También puedes **arrastrarlos desde el Explorador de Windows** a la ventana (archivos sueltos o una carpeta entera). Salen en fila, uno por pieza.
 
-- **Qué se puede abrir**: los modelos en malla (OBJ con colores, STL, PLY, GLB o USDZ) se abren como *Pieza escaneada*, en mm, de pie y con el frente hacia la vista **Frente**. Los que traen un **STEP** se abren con OpenCASCADE.
+- **Paquetes .edz**: los de **EPLAN Data Portal** y los de la librería de **Tableros eléctricos**. Si traen malla (OBJ, STL, PLY, GLB, USDZ) se abre esa; si traen STEP, con OpenCASCADE; si solo traen **macros de EPLAN (.ema)**, se abre el modelo 3D que va dentro de la macro, con sus colores.
+- **STEP** (`.stp`, `.step`) y **.zip** del fabricante (también un .zip dentro de otro, como los de Rockwell): se abren con OpenCASCADE.
+- **Macros de EPLAN sueltas** (`.ema`) y **mallas** (OBJ, STL, PLY, GLB, USDZ).
+- **Lo que no se puede abrir** y por qué sale en la barra de abajo: paquetes que solo traen datos de piezas o macros con el símbolo del esquema (sin 3D; sirven para la librería de Tableros), y archivos nativos de otros programas (SolidWorks `.sldprt`, Inventor `.ipt`, CATIA…), que son de formato cerrado: expórtalos en STEP.
+- Un paquete con muchísimos modelos (p. ej. los de SICK) abre los 24 primeros; para elegir entre todos, impórtalo en Tableros eléctricos, que tiene buscador.
 - **Editarlos**: en el panel de la derecha puedes escalarlos, recortarlos o girarlos, y añadir agujeros u otras formas. Luego exporta a STL/3MF para imprimir o vuelve a guardarlo con `Guardar como aparato…` (cara de apoyo: la de atrás).
-- **Paquetes que no se abren**: los que solo traen macros 3D de EPLAN (`.ema`) usan un formato cerrado que solo lee EPLAN. Sale un aviso abajo; pide al fabricante el modelo en STEP.
+- Si OpenCASCADE no funciona en el equipo (la vista se quedaría en «Calculando…»), el programa cambia solo al motor de mallas y lo dice abajo; así se puede seguir diseñando, aunque los STEP no se abren.
 
 ## Exportar para imprimir: STL, 3MF y STEP
 <!-- palabras: exportar, stl, 3mf, step, imprimir, impresora 3d, cura, prusaslicer, bambu, laminador, slicer, freecad -->

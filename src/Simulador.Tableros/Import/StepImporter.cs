@@ -47,15 +47,29 @@ public static class StepImporter
         else
         {
             using var zip = ZipFile.OpenRead(path);
-            foreach (var e in zip.Entries.Where(e => IsStep(e.FullName) && e.Length < 256L * 1024 * 1024))
-            {
-                using var s = e.Open();
-                using var ms = new MemoryStream();
-                s.CopyTo(ms);
-                list.Add(Prepare(ms.ToArray(), Path.GetFileName(e.FullName)));
-            }
+            FromZip(zip, list, 0);
         }
         return list;
+    }
+
+    /// <summary>Los STEP de un .zip, también los de los .zip que lleve dentro (algunos fabricantes los anidan).</summary>
+    private static void FromZip(ZipArchive zip, List<Candidate> list, int depth)
+    {
+        foreach (var e in zip.Entries.Where(e => e.Length < 256L * 1024 * 1024))
+        {
+            var nested = e.FullName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            if (!IsStep(e.FullName) && !(nested && depth < 3)) continue;
+            using var s = e.Open();
+            using var ms = new MemoryStream();
+            s.CopyTo(ms);
+            if (nested)
+            {
+                ms.Position = 0;
+                using var inner = new ZipArchive(ms, ZipArchiveMode.Read);
+                FromZip(inner, list, depth + 1);
+            }
+            else list.Add(Prepare(ms.ToArray(), Path.GetFileName(e.FullName)));
+        }
     }
 
     public static Candidate Prepare(byte[] data, string fileName)

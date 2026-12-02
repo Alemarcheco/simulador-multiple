@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Simulador.Tableros.Model;
 using Simulador.Tableros.Rendering;
 
@@ -43,6 +44,8 @@ internal sealed class PanelCanvas : Control
     /// ajustada al carril; para un armario, null.
     /// </summary>
     public event Action<LibraryEntry, (double X, double Y)?>? LibraryDropped;
+    /// <summary>Se han soltado archivos del Explorador (rutas y posición en mm, esquina superior izquierda).</summary>
+    public event Action<IReadOnlyList<string>, (double X, double Y)>? FilesDropped;
     /// <summary>Silueta del aparato que se está arrastrando desde la librería.</summary>
     private PanelDevice? _dropGhost;
 
@@ -79,6 +82,12 @@ internal sealed class PanelCanvas : Control
 
     private void OnLibraryDragOver(object? sender, DragEventArgs e)
     {
+        if (e.Data.Contains(DataFormats.Files))
+        {
+            e.DragEffects = DragDropEffects.Copy;
+            Hint?.Invoke($"Suelta para importar el modelo y ponerlo {(_mode == Mode.Door ? "en la puerta" : "en la placa")}.");
+            return;
+        }
         if (DraggedEntry(e) is not { } entry) { e.DragEffects = DragDropEffects.None; return; }
         e.DragEffects = DragDropEffects.Copy;
         _dropGhost = DropGhostAt(entry, e.GetPosition(this));
@@ -92,6 +101,12 @@ internal sealed class PanelCanvas : Control
     {
         _dropGhost = null;
         InvalidateVisual();
+        if (e.Data.GetFiles() is { } files && files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() is { Count: > 0 } paths)
+        {
+            e.Handled = true;
+            FilesDropped?.Invoke(paths, ToMm(e.GetPosition(this)));
+            return;
+        }
         if (DraggedEntry(e) is not { } entry) return;
         var g = DropGhostAt(entry, e.GetPosition(this));
         LibraryDropped?.Invoke(entry, g is null ? null : (g.X, g.Y));

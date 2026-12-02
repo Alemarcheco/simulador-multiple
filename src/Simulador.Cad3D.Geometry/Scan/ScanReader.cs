@@ -55,6 +55,9 @@ public static class ScanReader
     {
         sibling ??= _ => null;
         var ext = extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant();
+        if (ext == Simulador.Core.Model3D.EplanMacro3D.Extension)
+            return EdzReader.FromMacro(Simulador.Core.Model3D.EplanMacro3D.Read(data)
+                ?? throw new InvalidDataException("esta macro de EPLAN solo trae el símbolo del esquema, sin modelo 3D."));
         var mesh = ext switch
         {
             ".obj" => ReadObj(data, sibling),
