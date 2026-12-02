@@ -33,6 +33,44 @@ public sealed class DeviceMesh
         return this;
     }
 
+    /// <summary>
+    /// Trozo de la malla entre <paramref name="x0"/> y <paramref name="x1"/> (cortando los triángulos por esos
+    /// planos), corrido para que empiece en X = 0. Sirve para dibujar un módulo de un equipo de varios módulos
+    /// (TPS-A, TPS-B y TPS-C de un ProTech-TPS) con su parte del frente.
+    /// </summary>
+    public DeviceMesh SliceX(float x0, float x1)
+    {
+        var outMesh = new DeviceMesh();
+        var shift = new Vector3(x0, 0, 0);
+        var poly = new List<Vector3>(8);
+        var next = new List<Vector3>(8);
+        foreach (var (a, b, c, col) in Triangles)
+        {
+            poly.Clear();
+            poly.Add(a); poly.Add(b); poly.Add(c);
+            Clip(poly, next, x0, keepAbove: true);
+            Clip(poly, next, x1, keepAbove: false);
+            for (var i = 1; i + 1 < poly.Count; i++) outMesh.Add(poly[0] - shift, poly[i] - shift, poly[i + 1] - shift, col);
+        }
+        return outMesh.Seal();
+    }
+
+    /// <summary>Sutherland–Hodgman contra el plano X = <paramref name="x"/>; deja el resultado en <paramref name="poly"/>.</summary>
+    private static void Clip(List<Vector3> poly, List<Vector3> tmp, float x, bool keepAbove)
+    {
+        tmp.Clear();
+        bool In(Vector3 v) => keepAbove ? v.X >= x : v.X <= x;
+        for (var i = 0; i < poly.Count; i++)
+        {
+            Vector3 p = poly[i], q = poly[(i + 1) % poly.Count];
+            bool pin = In(p), qin = In(q);
+            if (pin) tmp.Add(p);
+            if (pin != qin) tmp.Add(Vector3.Lerp(p, q, (x - p.X) / (q.X - p.X)));
+        }
+        poly.Clear();
+        poly.AddRange(tmp);
+    }
+
     private const uint DefaultColor = 0xFFB9C0C7;
 
     /// <summary>

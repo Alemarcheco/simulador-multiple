@@ -86,8 +86,8 @@ public static class ManufacturerCatalog
             "woodward.com, especificación 03348 (505, 356×279×102 mm)", ["505D", "505DR"]),
         new("Woodward", "505 en caja NEMA 4", "controlador", "Control 505 en caja estanca para mamparo", 508, 508, 193, 25, DeviceLocation.Plate, false, true,
             "woodward.com, especificación 03348 (caja NEMA 4, 508×508×193 mm)"),
-        new("Woodward", "ProTech-TPS", "controlador", "Protección total de sobrevelocidad ProTech-TPS (3 módulos A/B/C, montaje en puerta)", 330, 445, 159, 30, DeviceLocation.Door, false, true,
-            "woodward.com, especificación 03371 (330×445×159 mm con frontal)", ["PROTECH", "ProTech-TPS"]),
+        new("Woodward", "ProTech-TPS", "controlador", "Protección total de sobrevelocidad ProTech-TPS (3 módulos A/B/C, montaje en puerta)", 445, 330, 159, 30, DeviceLocation.Door, false, true,
+            "woodward.com, especificación 03371 (330×445×159 mm con frontal; 445 de ancho según la foto oficial)", ["PROTECH", "ProTech-TPS"]),
     ];
 
     public static IEnumerable<CatalogItem> OfBrand(string brand) => All.Where(i => i.Brand == brand);

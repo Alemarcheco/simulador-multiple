@@ -18,3 +18,7 @@ Cada .edz es un archivo 7z con la misma estructura que lee el importador:
 - `3D/<nombre>.stp`: el mismo modelo en STEP AP214 (B-rep facetado) para otros programas de CAD.
 
 No son paquetes de EPLAN Data Portal: EPLAN no los importa como macros (sus macros .ema son propietarias).
+
+Los controladores Woodward se modelan con más detalle en `woodward.py` (frente con pantalla, teclado y LEDs;
+caja trasera con bornes enchufables), a partir de las medidas y fotos de sus especificaciones de producto, porque
+Woodward no publica modelos 3D descargables sin cuenta.
