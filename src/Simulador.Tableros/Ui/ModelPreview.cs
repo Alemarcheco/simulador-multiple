@@ -38,6 +38,8 @@ internal sealed class ModelPreview
         {
             case LibraryEntryKind.Catalog:
                 return PanelScene.Device(DeviceOf(e.Item!));
+            case LibraryEntryKind.Duct:
+                return PanelScene.DuctPiece(e.Duct!, LibraryEntry.DuctPreviewLength);
             case LibraryEntryKind.Generic:
                 return PanelScene.Device(DeviceLibrary.Create(e.Generic!.Kind, e.Generic.TagPrefix + "1"));
             default:

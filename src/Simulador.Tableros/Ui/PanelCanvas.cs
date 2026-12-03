@@ -40,10 +40,10 @@ internal sealed class PanelCanvas : Control
     /// <summary>Clic derecho sobre un aparato (sin arrastrar): menú del aparato.</summary>
     public event Action<PanelDevice>? DeviceMenuRequested;
     /// <summary>
-    /// Se ha soltado algo del panel de la librería. Para un aparato, la posición (mm, esquina superior izquierda) ya
-    /// ajustada al carril; para un armario, null.
+    /// Se ha soltado algo del panel de la librería: dónde va (null = su sitio habitual) y la posición (mm, esquina
+    /// superior izquierda; ya ajustada al carril en un aparato) o null para ponerlo al primer hueco o en un armario.
     /// </summary>
-    public event Action<LibraryEntry, (double X, double Y)?>? LibraryDropped;
+    public event Action<LibraryEntry, DeviceLocation?, (double X, double Y)?>? LibraryDropped;
     /// <summary>Se han soltado archivos del Explorador (rutas y posición en mm, esquina superior izquierda).</summary>
     public event Action<IReadOnlyList<string>, (double X, double Y)>? FilesDropped;
     /// <summary>Silueta del aparato que se está arrastrando desde la librería.</summary>
@@ -67,7 +67,9 @@ internal sealed class PanelCanvas : Control
     /// <summary>Dónde quedaría el aparato: centrado en el ratón y con el mismo imán que al moverlo.</summary>
     private PanelDevice? DropGhostAt(LibraryEntry entry, Point p)
     {
-        if (!entry.IsDevice) return null;
+        if (!entry.IsDevice || _mode == Mode.Faces) return null;
+        // Un prensaestopas o un ventilador no va en la placa: se pone en su cara habitual.
+        if (_mode == Mode.Plate && IsAccessory(entry)) return null;
         var (w, h, depth) = entry.Size;
         var g = new PanelDevice
         {
@@ -78,6 +80,28 @@ internal sealed class PanelCanvas : Control
         var (x, y) = ToMm(p);
         (g.X, g.Y) = Snap(g, x - w / 2, y - h / 2);
         return g;
+    }
+
+    private static bool IsAccessory(LibraryEntry e) => (e.Generic?.Kind ?? e.Item?.Kind) is { } k && DeviceLibrary.IsEnclosureAccessory(k);
+
+    /// <summary>Dónde va lo soltado en <paramref name="p"/>: la cara y la posición, o null si va a su sitio habitual.</summary>
+    private (DeviceLocation? Location, (double X, double Y)? At) DropTarget(LibraryEntry entry, Point p)
+    {
+        var (x, y) = ToMm(p);
+        if (entry.Duct is { } m)
+            return _mode == Mode.Plate ? (DeviceLocation.Plate, (x - 20, y - m.Width / 2)) : (DeviceLocation.Plate, null);
+        if (!entry.IsDevice) return (null, null);
+        if (_mode == Mode.Faces)
+        {
+            if (!IsAccessory(entry) || FaceAt(x, y) is not { } face) return (null, null);
+            var (ox, oy) = FaceOrigin(face);
+            var (w, h, _) = entry.Size;
+            var (fw, fh) = face.FaceSize(_doc.Enclosure);
+            return (face, (Math.Round(Math.Clamp(x - ox - w / 2, 0, Math.Max(0, fw - w)), 1), Math.Round(Math.Clamp(y - oy - h / 2, 0, Math.Max(0, fh - h)), 1)));
+        }
+        if (_mode == Mode.Plate && IsAccessory(entry)) return (null, null);
+        var g = DropGhostAt(entry, p);
+        return (_mode == Mode.Door ? DeviceLocation.Door : DeviceLocation.Plate, g is null ? null : (g.X, g.Y));
     }
 
     private void OnLibraryDragOver(object? sender, DragEventArgs e)
@@ -91,9 +115,12 @@ internal sealed class PanelCanvas : Control
         if (DraggedEntry(e) is not { } entry) { e.DragEffects = DragDropEffects.None; return; }
         e.DragEffects = DragDropEffects.Copy;
         _dropGhost = DropGhostAt(entry, e.GetPosition(this));
-        Hint?.Invoke(entry.IsDevice
-            ? $"Suelta para poner «{entry.Title}» {(_mode == Mode.Door ? "en la puerta" : "en la placa")}."
-            : $"Suelta para usar el armario {entry.Title}.");
+        var (loc, at) = DropTarget(entry, e.GetPosition(this));
+        Hint?.Invoke(entry.Duct is not null
+            ? _mode == Mode.Plate ? $"Suelta para poner la canaleta {entry.Title} aquí; llega hasta el borde de la placa y luego la recortas." : $"Suelta para poner la canaleta {entry.Title} en la placa."
+            : !entry.IsDevice ? $"Suelta para usar el armario {entry.Title}."
+            : loc is { } l && at is not null ? $"Suelta para poner «{entry.Title}» en {(l == DeviceLocation.Plate ? "la placa" : l.Name().ToLowerInvariant())}."
+            : $"Suelta para poner «{entry.Title}» en su sitio habitual.");
         InvalidateVisual();
     }
 
@@ -108,8 +135,8 @@ internal sealed class PanelCanvas : Control
             return;
         }
         if (DraggedEntry(e) is not { } entry) return;
-        var g = DropGhostAt(entry, e.GetPosition(this));
-        LibraryDropped?.Invoke(entry, g is null ? null : (g.X, g.Y));
+        var (location, at) = DropTarget(entry, e.GetPosition(this));
+        LibraryDropped?.Invoke(entry, location, at);
         e.Handled = true;
     }
 

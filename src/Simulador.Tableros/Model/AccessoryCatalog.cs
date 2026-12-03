@@ -189,6 +189,9 @@ public static class DuctCatalog
         const string px = "phoenixcontact.com, ficha del artículo";
         list.Add(new("Phoenix Contact", "CD 40X60 (3240192)", "CD", DuctStyle.Ranurada, 40, 60, Ral7030, 6, 12.5, true, px));
         list.Add(new("Phoenix Contact", "CD 60X40 (3240190)", "CD", DuctStyle.Ranurada, 60, 40, Ral7030, 6, 12.5, true, px));
+        list.Add(new("Phoenix Contact", "CD 40X80 (3240198)", "CD", DuctStyle.Ranurada, 40, 80, Ral7030, 6, 12.5, true, px));
+        list.Add(new("Phoenix Contact", "CD 60X80 (3240199)", "CD", DuctStyle.Ranurada, 60, 80, Ral7030, 6, 12.5, true, px));
+        list.Add(new("Phoenix Contact", "CD 80X80 (3240200)", "CD", DuctStyle.Ranurada, 80, 80, Ral7030, 6, 12.5, true, px));
         list.Add(new("Phoenix Contact", "CD 40X60 BU (3240310)", "CD", DuctStyle.Ranurada, 40, 60, Ral5015, 6, 12.5, true, px));
         list.Add(new("Phoenix Contact", "CD 40X60 WH (3240625)", "CD", DuctStyle.Ranurada, 40, 60, White, 6, 12.5, true, px));
         list.Add(new("Phoenix Contact", "CD-HF 40X60 (3240349)", "CD-HF sin halógenos", DuctStyle.Ranurada, 40, 60, Ral7035, 6, 12.5, true, px));
