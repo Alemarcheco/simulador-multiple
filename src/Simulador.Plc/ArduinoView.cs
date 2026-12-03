@@ -638,8 +638,8 @@ internal sealed partial class ArduinoView : UserControl, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Abrir programa…", () => _ = OpenAsync());
-        yield return new MenuCommand("Guardar programa…", () => _ = SaveAsync());
+        yield return new MenuCommand("Abrir programa…", () => _ = OpenAsync()) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar programa…", () => _ = SaveAsync()) { Quick = QuickAction.Save };
     }
 
     private async Task OpenAsync()

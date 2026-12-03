@@ -247,7 +247,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo tablero vacío", NewEmpty) { ToolTip = "Envolvente de 600×800 con canaletas y carriles, sin aparatos" };
+        yield return new MenuCommand("Nuevo tablero vacío", NewEmpty) { Quick = QuickAction.New, ToolTip = "Envolvente de 600×800 con canaletas y carriles, sin aparatos" };
         yield return new MenuCommand("Nuevo desde el esquema de Instalaciones eléctricas", FromOpenSchematic)
         { ToolTip = "Monta el tablero del esquema que tienes abierto en la pestaña Instalaciones eléctricas" };
         yield return new MenuCommand("Nuevo desde un esquema .selx…", () => _ = FromSelxAsync());
@@ -259,9 +259,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         {
             ToolTip = "Añade a la librería los aparatos de paquetes .edz (EPLAN Data Portal o los del simulador) y los modelos 3D STEP tal como se descargan de las webs de los fabricantes (.stp, .step o dentro de un .zip)",
         };
-        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { ToolTip = "Abrir un tablero .tablero", SeparatorBefore = true };
-        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Shortcut = "Ctrl+S" };
-        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true));
+        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abrir un tablero .tablero", SeparatorBefore = true };
+        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save, Shortcut = "Ctrl+S" };
+        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
         yield return MenuCommand.Submenu("Ejemplos", PanelBuilder.Examples.Select(e => new MenuCommand(e.Name, () => Load(e.Create(), null))));
         yield return MenuCommand.Submenu("Exportar listas (CSV)", new[]
         {
@@ -270,9 +270,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             new MenuCommand("Plano de bornes…", () => _ = ExportAsync(Reports.TerminalPlan(_doc), "bornes")),
             new MenuCommand("Cables de campo…", () => _ = ExportAsync(Reports.CableList(_doc), "cables")),
         }) with { SeparatorBefore = true };
-        yield return new MenuCommand("Deshacer", Undo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _historyPos > 0 };
-        yield return new MenuCommand("Rehacer", Redo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _historyPos < _history.Count - 1 };
-        yield return new MenuCommand("Borrar", DeleteSelected) { Menu = MenuNames.Edit, Shortcut = "Supr", SeparatorBefore = true };
+        yield return new MenuCommand("Deshacer", Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _historyPos > 0 };
+        yield return new MenuCommand("Rehacer", Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _historyPos < _history.Count - 1 };
+        yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", SeparatorBefore = true };
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Poner prensaestopas y ventilación", () => Commit(PanelBuilder.AddEnclosureAccessories(_doc)))

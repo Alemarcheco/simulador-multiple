@@ -111,6 +111,64 @@ public sealed partial class SchematicCanvas : Control
 
     public void Undo() => Restore(_undo, _redo);
     public void Redo() => Restore(_redo, _undo);
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    // ---------------------------------------------------------------- Copiar y pegar
+    // Lo copiado se guarda dentro del programa (sirve también entre la pestaña y un esquema abierto después).
+    private static PlacedSymbol? _clipSymbol;
+    private static NetLabel? _clipLabel;
+    private int _pasteCount;
+
+    public bool CanCopy => Selected is PlacedSymbol or NetLabel;
+    public bool CanPaste => _clipSymbol is not null || _clipLabel is not null;
+
+    public void CopySelection()
+    {
+        switch (Selected)
+        {
+            case PlacedSymbol s: _clipSymbol = s.Clone(); _clipLabel = null; break;
+            case NetLabel l: _clipLabel = new NetLabel { Name = l.Name, Position = l.Position }; _clipSymbol = null; break;
+            default: return;
+        }
+        _pasteCount = 0;
+        Status?.Invoke(this, "Copiado. Pulsa Pegar (Ctrl+V) para poner una copia al lado.");
+    }
+
+    public void CutSelection()
+    {
+        if (!CanCopy) return;
+        CopySelection();
+        _pasteCount = -1; // al pegar lo cortado vuelve a su sitio
+        DeleteSelected();
+    }
+
+    /// <summary>Pone una copia de lo copiado un poco desplazada (cada pegado, un paso más allá).</summary>
+    public void Paste()
+    {
+        if (!CanPaste) return;
+        _pasteCount++;
+        var offset = new Vec2(_pasteCount * 4 * Grid, _pasteCount * 4 * Grid);
+        Checkpoint();
+        if (_clipSymbol is { } src)
+        {
+            var copy = src.Clone();
+            copy.Id = Guid.NewGuid();
+            copy.Position = new Vec2(src.Position.X + offset.X, src.Position.Y + offset.Y);
+            copy.Symbol ??= _catalog.FindSymbol(copy.SymbolName);
+            if (copy.Symbol is { } def)
+                copy.Reference = def.IsPower ? _doc.NextReference("#PWR") : _doc.NextReference(def.Reference);
+            _doc.Symbols.Add(copy);
+            Select(copy);
+        }
+        else if (_clipLabel is { } lab)
+        {
+            var copy = new NetLabel { Name = lab.Name, Position = new Vec2(lab.Position.X + offset.X, lab.Position.Y + offset.Y) };
+            _doc.Labels.Add(copy);
+            Select(copy);
+        }
+        Changed();
+    }
 
     private void Restore(Stack<string> from, Stack<string> to)
     {

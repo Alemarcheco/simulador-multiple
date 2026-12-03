@@ -159,17 +159,17 @@ public sealed partial class EdificacionView : DockPanel, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo", () => { _doc.LoadFrom(new BuildingDocument()); _filePath = null; AfterLoad(); });
+        yield return new MenuCommand("Nuevo", () => { _doc.LoadFrom(new BuildingDocument()); _filePath = null; AfterLoad(); }) { Quick = QuickAction.New };
         yield return MenuCommand.Submenu("Plantillas", BuildingTemplates.All.Select(t =>
             new MenuCommand(t.Item1, () => { _doc.LoadFrom(t.Item2()); _filePath = null; AfterLoad(); })));
-        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { SeparatorBefore = true };
-        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Shortcut = "Ctrl+S" };
-        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true));
+        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open, SeparatorBefore = true };
+        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save, Shortcut = "Ctrl+S" };
+        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
         yield return new MenuCommand("Exportar (PDF, DXF, IFC)…", () => _ = ExportPlanAsync()) { SeparatorBefore = true };
         yield return new MenuCommand("Exportar cuadro de cargas (CSV)…", () => _ = ExportCsvAsync());
         yield return new MenuCommand("Exportar esquema eléctrico para Instalaciones eléctricas (.selx)…", () => _ = ExportSchematicAsync());
-        yield return new MenuCommand("Deshacer", _doc.Undo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Z" };
-        yield return new MenuCommand("Rehacer", _doc.Redo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Y" };
+        yield return new MenuCommand("Deshacer", _doc.Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _doc.CanUndo };
+        yield return new MenuCommand("Rehacer", _doc.Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _doc.CanRedo };
         yield return new MenuCommand("Encuadrar el plano", _plan.ZoomToFit) { Menu = MenuNames.View };
     }
 

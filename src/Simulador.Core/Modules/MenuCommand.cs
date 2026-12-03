@@ -38,9 +38,91 @@ public sealed record MenuCommand(string Header, Action? Run = null)
     /// <summary>Si devuelve false, la orden aparece desactivada.</summary>
     public Func<bool>? IsEnabled { get; init; }
 
+    /// <summary>
+    /// Botón de la barra de accesos rápidos (Nuevo, Abrir, Guardar, Copiar…) que hace esta misma orden.
+    /// Si no se pone atajo, se usa el habitual de Windows (Ctrl+S, Ctrl+C…) y funciona en toda la pestaña.
+    /// </summary>
+    public QuickAction Quick { get; init; }
+
+    /// <summary>Atajo que se muestra: el propio o, si no tiene, el habitual de su botón de acceso rápido.</summary>
+    public string? EffectiveShortcut => Shortcut ?? QuickActions.Shortcut(Quick);
+
     /// <summary>Crea un submenú con las entradas dadas.</summary>
     public static MenuCommand Submenu(string header, IEnumerable<MenuCommand> items, string menu = MenuNames.File) =>
         new(header) { Items = items.ToList(), Menu = menu };
+}
+
+/// <summary>Botones de la barra de accesos rápidos, en el orden en que aparecen.</summary>
+public enum QuickAction
+{
+    None,
+    New,
+    Open,
+    Save,
+    SaveAs,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    Delete,
+}
+
+/// <summary>Nombre, explicación y atajo de teclado de cada botón de acceso rápido.</summary>
+public static class QuickActions
+{
+    public static readonly IReadOnlyList<QuickAction> All =
+    [
+        QuickAction.New, QuickAction.Open, QuickAction.Save, QuickAction.SaveAs,
+        QuickAction.Undo, QuickAction.Redo,
+        QuickAction.Cut, QuickAction.Copy, QuickAction.Paste, QuickAction.Delete,
+    ];
+
+    /// <summary>El atajo habitual de Windows para esa acción.</summary>
+    public static string? Shortcut(QuickAction action) => action switch
+    {
+        QuickAction.New => "Ctrl+N",
+        QuickAction.Open => "Ctrl+O",
+        QuickAction.Save => "Ctrl+S",
+        QuickAction.SaveAs => "Ctrl+Shift+S",
+        QuickAction.Undo => "Ctrl+Z",
+        QuickAction.Redo => "Ctrl+Y",
+        QuickAction.Cut => "Ctrl+X",
+        QuickAction.Copy => "Ctrl+C",
+        QuickAction.Paste => "Ctrl+V",
+        QuickAction.Delete => "Supr",
+        _ => null,
+    };
+
+    public static string Name(QuickAction action) => action switch
+    {
+        QuickAction.New => "Nuevo",
+        QuickAction.Open => "Abrir",
+        QuickAction.Save => "Guardar",
+        QuickAction.SaveAs => "Guardar como",
+        QuickAction.Undo => "Deshacer",
+        QuickAction.Redo => "Rehacer",
+        QuickAction.Cut => "Cortar",
+        QuickAction.Copy => "Copiar",
+        QuickAction.Paste => "Pegar",
+        QuickAction.Delete => "Borrar",
+        _ => "",
+    };
+
+    public static string Description(QuickAction action) => action switch
+    {
+        QuickAction.New => "Empieza un trabajo vacío en esta pestaña",
+        QuickAction.Open => "Abre un archivo guardado",
+        QuickAction.Save => "Guarda los cambios en el mismo archivo",
+        QuickAction.SaveAs => "Guarda una copia con otro nombre o en otra carpeta",
+        QuickAction.Undo => "Vuelve atrás el último cambio",
+        QuickAction.Redo => "Vuelve a hacer lo que se deshizo",
+        QuickAction.Cut => "Quita lo seleccionado y lo guarda para pegarlo",
+        QuickAction.Copy => "Guarda una copia de lo seleccionado para pegarla",
+        QuickAction.Paste => "Pone lo último que se copió o cortó",
+        QuickAction.Delete => "Borra lo seleccionado",
+        _ => "",
+    };
 }
 
 /// <summary>

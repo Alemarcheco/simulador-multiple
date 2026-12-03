@@ -90,12 +90,12 @@ public sealed class PcbView : DockPanel, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nueva placa", () => { _filePath = null; _canvas.Load(new PcbDocument()); }) { ToolTip = "Placa vacía" };
-        yield return new MenuCommand("Abrir placa…", () => _ = OpenAsync());
-        yield return new MenuCommand("Guardar placa", () => _ = SaveAsync(false));
-        yield return new MenuCommand("Guardar placa como…", () => _ = SaveAsync(true));
-        yield return new MenuCommand("Deshacer", _canvas.Undo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Z" };
-        yield return new MenuCommand("Rehacer", _canvas.Redo) { Menu = MenuNames.Edit, Shortcut = "Ctrl+Y" };
+        yield return new MenuCommand("Nueva placa", () => { _filePath = null; _canvas.Load(new PcbDocument()); }) { Quick = QuickAction.New, ToolTip = "Placa vacía" };
+        yield return new MenuCommand("Abrir placa…", () => _ = OpenAsync()) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar placa", () => _ = SaveAsync(false)) { Quick = QuickAction.Save };
+        yield return new MenuCommand("Guardar placa como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
+        yield return new MenuCommand("Deshacer", _canvas.Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _canvas.CanUndo };
+        yield return new MenuCommand("Rehacer", _canvas.Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _canvas.CanRedo };
         yield return new MenuCommand("Ver toda la placa", _canvas.ZoomToFit) { Menu = MenuNames.View, Shortcut = "F" };
     }
 

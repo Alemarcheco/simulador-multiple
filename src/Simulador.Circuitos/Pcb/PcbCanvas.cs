@@ -96,6 +96,8 @@ public sealed class PcbCanvas : Control
 
     public void Undo() => Restore(_undo, _redo);
     public void Redo() => Restore(_redo, _undo);
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
 
     private void Restore(Stack<string> from, Stack<string> to)
     {

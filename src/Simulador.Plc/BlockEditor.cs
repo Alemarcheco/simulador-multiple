@@ -623,10 +623,11 @@ internal sealed class BlockEditor : UserControl, IMenuSource
     {
         yield return new MenuCommand("Nuevo programa de bloques", () => { _examples.SelectedIndex = -1; _description.Text = ""; Load(new BlockProgram()); })
         {
+            Quick = QuickAction.New,
             SeparatorBefore = true,
         };
-        yield return new MenuCommand("Abrir bloques…", () => _ = OpenAsync()) { ToolTip = "Abre un programa de bloques (.bloques.json)" };
-        yield return new MenuCommand("Guardar bloques…", () => _ = SaveAsync());
+        yield return new MenuCommand("Abrir bloques…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abre un programa de bloques (.bloques.json)" };
+        yield return new MenuCommand("Guardar bloques…", () => _ = SaveAsync()) { Quick = QuickAction.Save };
     }
 
     private async Task OpenAsync()

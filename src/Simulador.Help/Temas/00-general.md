@@ -98,6 +98,26 @@ En la **barra de menús**, justo debajo de la fila de pestañas (Archivo, Editar
 
 El menú **Ayuda** también abre esta ayuda y la pantalla de **Inicio**.
 
+## Botones de acceso rápido (Guardar, Copiar, Pegar…)
+<!-- palabras: barra de herramientas, iconos, accesos directos, atajos, guardar, guardar como, abrir, nuevo, copiar, pegar, cortar, deshacer, rehacer, borrar, ctrl c, ctrl v, ctrl s -->
+A la derecha de los menús, en la misma barra oscura, hay una fila de iconos que funciona en todas las pestañas. Al pasar el ratón por encima se ve qué hace y su atajo de teclado:
+
+| Icono | Qué hace | Atajo |
+|---|---|---|
+| Hoja con + | Nuevo | `Ctrl+N` |
+| Carpeta | Abrir | `Ctrl+O` |
+| Disquete | Guardar | `Ctrl+S` |
+| Disquete con lápiz | Guardar como (otro nombre o carpeta) | `Ctrl+Mayús+S` |
+| Flechas curvas | Deshacer / Rehacer | `Ctrl+Z` / `Ctrl+Y` |
+| Tijeras | Cortar | `Ctrl+X` |
+| Dos hojas | Copiar | `Ctrl+C` |
+| Portapapeles | Pegar | `Ctrl+V` |
+| Papelera | Borrar lo seleccionado | `Supr` |
+
+Si un icono sale apagado es porque en esa pestaña no se puede usar o porque ahora no toca (por ejemplo, Pegar antes de haber copiado algo); el aviso al pasar el ratón explica por qué.
+
+Copiar y Pegar sirven para duplicar el componente seleccionado en **Circuitos › Esquemático**, **Instalaciones eléctricas** y la **Mesa libre** del Banco de pruebas: la copia aparece un poco desplazada y con el siguiente nombre libre (R2, KM2, S3…), sin cables. En cualquier cuadro de texto (código de Arduino, texto estructurado del PLC, propiedades) copian, cortan y pegan texto, como en cualquier programa.
+
 ## ¿Puedo poner el programa en modo oscuro?
 <!-- palabras: tema oscuro, modo oscuro, colores, apariencia -->
 No por ahora: el programa usa siempre el modo claro, con los planos y esquemas sobre fondo blanco como el papel. Las vistas 3D y la PCB usan fondo oscuro para que se vean mejor.

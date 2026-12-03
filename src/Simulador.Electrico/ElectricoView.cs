@@ -149,10 +149,10 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo", NewSchematic) { ToolTip = "Esquema vacío" };
-        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { ToolTip = "Abrir un esquema .selx" };
-        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false));
-        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true));
+        yield return new MenuCommand("Nuevo", NewSchematic) { Quick = QuickAction.New, ToolTip = "Esquema vacío" };
+        yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abrir un esquema .selx" };
+        yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save };
+        yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(e => new MenuCommand(e.Item1, () =>
         {
             StopSim(); _path = null; _canvas.Load(e.Item2()); _dirty = false; UpdateTitle();
@@ -167,8 +167,11 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             ToolTip = "Añade símbolos .elmt de QElectroTech (la librería libre con miles de aparatos de Schneider, Siemens, ABB, Legrand…). " +
                       "Bobinas y contactos NA/NC se simulan; el resto queda como dibujo con bornes.",
         };
-        yield return new MenuCommand("Girar", RotateSelected) { Menu = MenuNames.Edit, Shortcut = "R" };
-        yield return new MenuCommand("Borrar", () => _canvas.DeleteSelection()) { Menu = MenuNames.Edit, Shortcut = "Delete" };
+        yield return new MenuCommand("Cortar", () => _canvas.CutSelection()) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Copiar", () => _canvas.CopySelection()) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Pegar", () => _canvas.Paste()) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return new MenuCommand("Girar", RotateSelected) { Menu = MenuNames.Edit, Shortcut = "R", SeparatorBefore = true };
+        yield return new MenuCommand("Borrar", () => _canvas.DeleteSelection()) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => _canvas.Selected is not null || _canvas.SelectedWire is not null };
     }
 
     private Control BuildPalette()

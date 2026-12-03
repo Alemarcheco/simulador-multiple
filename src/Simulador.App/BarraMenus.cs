@@ -27,7 +27,7 @@ public sealed class BarraMenus : Border
     // Para que le apliquen los estilos de "Border.menubar" (Tema/Estilo.axaml).
     protected override Type StyleKeyOverride => typeof(Border);
 
-    public BarraMenus(Func<Control?> activeView, Action goHome, Window owner, Action? showHelp = null)
+    public BarraMenus(Func<Control?> activeView, Action goHome, Window owner, Action? showHelp = null, Control? accesos = null)
     {
         _activeView = activeView;
         Classes.Add("menubar");
@@ -99,7 +99,9 @@ public sealed class BarraMenus : Border
                         },
                     },
                 }),
-                _menu,
+                Dock(_menu),
+                // Botones de acceso rápido (Nuevo, Abrir, Guardar, Copiar…) a la derecha de los menús.
+                accesos ?? new Panel(),
             },
         };
     }
@@ -130,9 +132,11 @@ public sealed class BarraMenus : Border
         }, DispatcherPriority.Background);
     }
 
-    private List<MenuCommand> Collect()
+    private List<MenuCommand> Collect() => Collect(_activeView());
+
+    /// <summary>Las órdenes que dan las vistas visibles de la pestaña (también las usa la barra de accesos rápidos).</summary>
+    internal static List<MenuCommand> Collect(Control? root)
     {
-        var root = _activeView();
         if (root is null) return [];
         var sources = new List<IMenuSource>();
         if (root is IMenuSource self) sources.Add(self);
@@ -173,7 +177,7 @@ public sealed class BarraMenus : Border
     private static MenuItem Build(MenuCommand c)
     {
         var item = new MenuItem { Header = c.Header };
-        if (c.Shortcut is { Length: > 0 } s)
+        if (c.EffectiveShortcut is { Length: > 0 } s)
         {
             try { item.InputGesture = KeyGesture.Parse(s); } catch (ArgumentException) { }
         }

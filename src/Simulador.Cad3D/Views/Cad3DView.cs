@@ -203,9 +203,9 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
             catch (Exception ex) { _host.SetStatus($"Diseño 3D: {ex.Message}"); }
         };
 
-        yield return new MenuCommand("Nuevo", () => LoadDocument(new CadDocument { Parts = { new Part { Name = "Pieza 1" } } }, null));
-        yield return new MenuCommand("Abrir…", Safe(OpenAsync));
-        yield return new MenuCommand("Guardar…", Safe(SaveAsync));
+        yield return new MenuCommand("Nuevo", () => LoadDocument(new CadDocument { Parts = { new Part { Name = "Pieza 1" } } }, null)) { Quick = QuickAction.New };
+        yield return new MenuCommand("Abrir…", Safe(OpenAsync)) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar…", Safe(SaveAsync)) { Quick = QuickAction.Save };
         yield return new MenuCommand("Importar modelos 3D (EDZ, STEP, ZIP, OBJ…)…", Safe(() => OpenEdzAsync(newDocument: false)))
         {
             ToolTip = "Añade al diseño el modelo 3D de uno o varios archivos: .edz (EPLAN Data Portal o librería de Tableros), .stp/.step, .zip del fabricante, .ema, OBJ, STL, PLY, GLB o USDZ. También se pueden arrastrar a la ventana.",

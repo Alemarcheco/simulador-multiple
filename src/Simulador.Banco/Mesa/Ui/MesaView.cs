@@ -203,12 +203,15 @@ public sealed class MesaView : UserControl, IMenuSource
 
     public IEnumerable<MenuCommand> GetMenuCommands()
     {
-        yield return new MenuCommand("Nuevo montaje", New);
-        yield return new MenuCommand("Abrir montaje…", () => _ = Open());
-        yield return new MenuCommand("Guardar", () => _ = Save(false)) { Shortcut = "Ctrl+S" };
-        yield return new MenuCommand("Guardar como…", () => _ = Save(true));
+        yield return new MenuCommand("Nuevo montaje", New) { Quick = QuickAction.New };
+        yield return new MenuCommand("Abrir montaje…", () => _ = Open()) { Quick = QuickAction.Open };
+        yield return new MenuCommand("Guardar", () => _ = Save(false)) { Quick = QuickAction.Save, Shortcut = "Ctrl+S" };
+        yield return new MenuCommand("Guardar como…", () => _ = Save(true)) { Quick = QuickAction.SaveAs };
         yield return MenuCommand.Submenu("Ejemplos de la mesa", BenchExamples.All.Select(ex => new MenuCommand($"{ex.Name} ({ex.Level})", () => OpenExample(ex))));
-        yield return new MenuCommand("Quitar la selección", () => _canvas.DeleteSelection()) { Menu = MenuNames.Edit, Shortcut = "Supr" };
+        yield return new MenuCommand("Cortar", _canvas.CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Copiar", _canvas.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Pegar", _canvas.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return new MenuCommand("Quitar la selección", () => _canvas.DeleteSelection()) { Quick = QuickAction.Delete, IsEnabled = () => _canvas.Selected is not null || _canvas.SelectedWire is not null, Menu = MenuNames.Edit, Shortcut = "Supr" };
         yield return new MenuCommand("Ver todo el montaje", FitView) { Menu = MenuNames.View };
         yield return new MenuCommand("Comprobar montaje", () => { CheckDesign(); _bottom.SelectedItem = _issuesTab; }) { Menu = MenuNames.Tools };
     }
