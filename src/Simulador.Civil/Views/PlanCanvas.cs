@@ -524,8 +524,7 @@ public sealed partial class PlanCanvas : Control
         var pos = e.GetPosition(this);
         if (pt.Properties.IsMiddleButtonPressed || (_spaceDown && pt.Properties.IsLeftButtonPressed))
         {
-            _panStart = pos;
-            e.Pointer.Capture(this);
+            StartPan(e, pos);
             return;
         }
         if (pt.Properties.IsRightButtonPressed)
@@ -539,14 +538,19 @@ public sealed partial class PlanCanvas : Control
         if (Simulation is not null)
         {
             if (HitFixture(raw) is { } simHit) SimClick?.Invoke(this, (simHit, e.KeyModifiers));
+            else StartPan(e, pos); // zona vacía: arrastrando se mueve la vista
             return;
         }
         var p = Snap(raw, _drawStart);
         switch (Tool)
         {
             case PlanTool.Select:
-                Select(HitTest(raw));
+            {
+                var hit = HitTest(raw);
+                Select(hit);
+                if (hit is null) StartPan(e, pos); // zona vacía: arrastrando se mueve la vista
                 break;
+            }
 
             case PlanTool.Wall:
                 if (_drawStart is { } s)
@@ -645,13 +649,21 @@ public sealed partial class PlanCanvas : Control
         if (_panStart is not null)
         {
             _panStart = null;
+            Cursor = null;
             e.Pointer.Capture(null);
         }
     }
 
+    private void StartPan(PointerPressedEventArgs e, Point at)
+    {
+        _panStart = at;
+        Cursor = new Cursor(StandardCursorType.SizeAll);
+        e.Pointer.Capture(this);
+    }
+
     private string ToolHelp() => Tool switch
     {
-        PlanTool.Select => "Clic para seleccionar; Supr para borrar; rueda para zoom; botón central o espacio + arrastrar para mover.",
+        PlanTool.Select => "Clic para seleccionar; Supr para borrar; rueda para zoom; arrastrar en una zona vacía, con el botón central o con espacio para mover la vista.",
         PlanTool.Wall => "Clic en el inicio y en cada esquina; clic derecho para terminar.",
         PlanTool.Room => "Clic en dos esquinas opuestas para crear una habitación rectangular.",
         PlanTool.Door => "Clic sobre un muro para poner la puerta (el lado del clic decide hacia dónde abre).",

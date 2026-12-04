@@ -11,7 +11,7 @@ namespace Simulador.Circuitos.Schematic;
 public enum SchematicTool { Select, Place, Wire, Label }
 
 /// <summary>
-/// Lienzo del editor de esquemas. Rueda = zoom, botón central o derecho arrastrando = desplazar.
+/// Lienzo del editor de esquemas. Rueda = zoom; botón central o derecho arrastrando, o el izquierdo sobre una zona vacía, = desplazar.
 /// Teclas: R girar, M espejo, Supr borrar, W cable, L etiqueta, Esc cancelar, Ctrl+Z / Ctrl+Y deshacer / rehacer.
 /// </summary>
 public sealed partial class SchematicCanvas : Control
@@ -314,9 +314,7 @@ public sealed partial class SchematicCanvas : Control
         if (point.Properties.IsMiddleButtonPressed ||
             (point.Properties.IsRightButtonPressed && !(_tool == SchematicTool.Wire && _wireStart is not null)))
         {
-            _panStart = point.Position;
-            _panOrigin = _offset;
-            e.Pointer.Capture(this);
+            StartPan(e, point.Position);
             return;
         }
 
@@ -367,6 +365,8 @@ public sealed partial class SchematicCanvas : Control
                     Checkpoint();
                     e.Pointer.Capture(this);
                 }
+                else if (hit is null)
+                    StartPan(e, point.Position); // zona vacía: arrastrando se mueve la vista
                 if (e.ClickCount >= 2 && hit is not null)
                     Status?.Invoke(this, "Edita los valores en el panel de propiedades.");
                 break;
@@ -418,8 +418,17 @@ public sealed partial class SchematicCanvas : Control
             if (moved) Changed();
             else _undo.TryPop(out _); // no hubo cambio: descartar el punto de deshacer
         }
+        if (_panStart is not null) Cursor = null;
         _panStart = null;
         e.Pointer.Capture(null);
+    }
+
+    private void StartPan(PointerPressedEventArgs e, Point at)
+    {
+        _panStart = at;
+        _panOrigin = _offset;
+        Cursor = new Cursor(StandardCursorType.SizeAll);
+        e.Pointer.Capture(this);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
