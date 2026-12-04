@@ -32,7 +32,8 @@ public static class AutoLayout
     /// <summary>Coloca todo y ajusta la envolvente. Devuelve false si ni el armario más grande alcanza.</summary>
     public static bool Arrange(PanelDocument doc, bool chooseEnclosure = true)
     {
-        var plate = doc.OnPlate.OrderBy(d => SchematicImport.Order(d.Kind)).ThenBy(d => d.Tag, TagComparer.Instance).ToList();
+        // Lo que tiene la posición bloqueada se queda donde está: no entra en las filas.
+        var plate = doc.OnPlate.Where(d => !d.LockPosition).OrderBy(d => SchematicImport.Order(d.Kind)).ThenBy(d => d.Tag, TagComparer.Instance).ToList();
         var maxDepth = plate.Select(d => d.Depth).DefaultIfEmpty(0).Max();
         var e = doc.Enclosure;
         var fits = false;
@@ -75,14 +76,16 @@ public static class AutoLayout
         if (!e.DoubleFront)
         {
             foreach (var d in doc.Devices) d.Rear = false;
-            doc.Rails.RemoveAll(r => r.Rear);
-            doc.Ducts.RemoveAll(k => k.Rear);
+            doc.Rails.RemoveAll(r => r.Rear && !r.LockPosition);
+            doc.Ducts.RemoveAll(k => k.Rear && !k.LockPosition);
+            foreach (var r in doc.Rails) r.Rear = false;
+            foreach (var k in doc.Ducts) k.Rear = false;
         }
         fits = TryRows(doc, front, false, apply: true) & (rear.Count == 0 || TryRows(doc, rear, true, apply: true)) | fits;
         if (e.DoubleFront && rear.Count == 0)
         {
-            doc.Rails.RemoveAll(r => r.Rear);
-            doc.Ducts.RemoveAll(k => k.Rear);
+            doc.Rails.RemoveAll(r => r.Rear && !r.LockPosition);
+            doc.Ducts.RemoveAll(k => k.Rear && !k.LockPosition);
         }
         ArrangeDoor(doc);
         return fits;
@@ -176,8 +179,9 @@ public static class AutoLayout
         var ok = y <= ph && devices.All(d => d.Width <= usable);
         if (!apply) return ok;
 
-        doc.Rails.RemoveAll(r => r.Rear == rear);
-        doc.Ducts.RemoveAll(k => k.Rear == rear);
+        // Los carriles y canaletas bloqueados se quedan; los demás se vuelven a poner.
+        doc.Rails.RemoveAll(r => r.Rear == rear && !r.LockPosition);
+        doc.Ducts.RemoveAll(k => k.Rear == rear && !k.LockPosition);
         foreach (var d in devices) d.Rear = rear;
         doc.Ducts.Add(new Duct { X = 0, Y = 0, Length = pw, Width = DuctWidth, Depth = DuctDepth, Rear = rear });
         doc.Ducts.Add(new Duct { X = 0, Y = DuctWidth, Length = ph - DuctWidth, Vertical = true, Width = SideDuct, Depth = DuctDepth, Rear = rear });
@@ -230,14 +234,14 @@ public static class AutoLayout
         foreach (var d in doc.OnDoor) d.Rear = false;
         ArrangeDoorControls(doc);
         // Ventiladores y filtros de la puerta, después de los mandos (en el hueco que dejan).
-        var vents = doc.OnDoor.Where(d => DeviceLibrary.IsEnclosureAccessory(d.Kind)).ToList();
+        var vents = doc.OnDoor.Where(d => DeviceLibrary.IsEnclosureAccessory(d.Kind) && !d.LockPosition).ToList();
         foreach (var d in vents) d.X = d.Y = -10000;
         foreach (var d in vents) PlaceAccessory(doc, d);
     }
 
     private static void ArrangeDoorControls(PanelDocument doc)
     {
-        var door = doc.OnDoor.Where(d => !DeviceLibrary.IsEnclosureAccessory(d.Kind)).OrderBy(d => d.Kind switch { "controlador" => -1, "instrumento" => 0, "seta" => 1, "selector" => 2, "pulsador" => 3, "piloto" => 4, _ => 5 })
+        var door = doc.OnDoor.Where(d => !DeviceLibrary.IsEnclosureAccessory(d.Kind) && !d.LockPosition).OrderBy(d => d.Kind switch { "controlador" => -1, "instrumento" => 0, "seta" => 1, "selector" => 2, "pulsador" => 3, "piloto" => 4, _ => 5 })
             .ThenBy(d => d.Tag, TagComparer.Instance).ToList();
         if (door.Count == 0) return;
         // Con dos hojas, los mandos van centrados en la izquierda (no en la junta del centro).

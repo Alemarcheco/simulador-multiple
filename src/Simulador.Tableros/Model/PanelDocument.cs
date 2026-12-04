@@ -1,3 +1,4 @@
+using Simulador.Core.Editing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Simulador.Electrico.Engine.Model;
@@ -151,7 +152,7 @@ public sealed class Enclosure
 }
 
 /// <summary>Carril DIN de 35 mm, horizontal. (X, Y) = esquina superior izquierda sobre la placa.</summary>
-public sealed class DinRail
+public sealed class DinRail : ILockable
 {
     public const double RailHeight = 35;
 
@@ -162,6 +163,11 @@ public sealed class DinRail
     /// <summary>En la placa trasera (armario de doble frente).</summary>
     public bool Rear { get; set; }
 
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
+
     [JsonIgnore] public double CenterY => Y + RailHeight / 2;
 }
 
@@ -169,7 +175,7 @@ public sealed class DinRail
 public enum DuctStyle { Ranurada, RanuradaFina, Cerrada, BandejaPerforada, BandejaRejilla }
 
 /// <summary>Canaleta ranurada. (X, Y) = esquina superior izquierda; Length a lo largo, Width de ancho en la placa.</summary>
-public sealed class Duct
+public sealed class Duct : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public double X { get; set; }
@@ -185,6 +191,11 @@ public sealed class Duct
     public DuctStyle Style { get; set; }
     /// <summary>Color (ARGB). null = gris RAL 7030 de serie.</summary>
     public uint? Color { get; set; }
+
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     [JsonIgnore] public DuctModel? Model => DuctCatalog.Find(Reference);
     [JsonIgnore] public double W => Vertical ? Width : Length;
@@ -243,7 +254,7 @@ public sealed class DeviceTerminal
 /// son un solo contactor). En la placa (X, Y) es la esquina superior izquierda; en la puerta, también, medida desde
 /// la esquina superior izquierda de la puerta.
 /// </summary>
-public sealed class PanelDevice
+public sealed class PanelDevice : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Tag { get; set; } = "";
@@ -271,6 +282,10 @@ public sealed class PanelDevice
     public bool Rear { get; set; }
     /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
     public double AirFlow { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     public DeviceTerminal? Terminal(string label) =>
         Terminals.FirstOrDefault(t => t.Label == label) ?? Terminals.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));
