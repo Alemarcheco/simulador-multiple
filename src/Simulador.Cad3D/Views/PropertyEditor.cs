@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Simulador.Cad3D.Geometry;
 using Simulador.Cad3D.Geometry.Model;
+using Simulador.Ui;
 
 namespace Simulador.Cad3D.Views;
 
@@ -269,7 +270,7 @@ internal sealed class PropertyEditor : ScrollViewer
     private void Number(string label, double value, double min, double max, double step, bool integer, Action<double> set)
     {
         static decimal Clamp(double v) => (decimal)Math.Clamp(v, -1e9, 1e9);
-        var nud = new NumericUpDown
+        var nud = new CampoNumerico
         {
             Value = Clamp(value),
             Minimum = Clamp(min),

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Controles de interfaz comunes a todas las pestañas (por ejemplo, el campo numérico con flechas). -->
+  <PropertyGroup>
+    <RootNamespace>Simulador.Ui</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Simulador.Ui.Tests" />
+  </ItemGroup>
+</Project>

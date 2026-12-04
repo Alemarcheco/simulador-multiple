@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Simulador.Circuitos.Pcb;
 using Simulador.Core.Libraries.Model;
 using Simulador.Core.Modules;
+using Simulador.Ui;
 
 namespace Simulador.Circuitos.Fabrication;
 
@@ -39,7 +40,7 @@ public sealed class FabricationView : DockPanel
         {
             if (_mirror.IsChecked is { } m && m != _opt.EffectiveMirror) { _opt.Mirror = m; Refresh(); }
         };
-        var copies = new NumericUpDown { Minimum = 1, Maximum = 12, Value = 1, Increment = 1, FormatString = "0" };
+        var copies = new CampoNumerico { Minimum = 1, Maximum = 12, Value = 1, Increment = 1, FormatString = "0" };
         copies.ValueChanged += (_, _) => { _opt.Copies = (int)(copies.Value ?? 1); Refresh(); };
         var drill = new CheckBox { Content = "Marcar el centro de los taladros", IsChecked = true };
         drill.IsCheckedChanged += (_, _) => { _opt.DrillMarks = drill.IsChecked == true; Refresh(); };

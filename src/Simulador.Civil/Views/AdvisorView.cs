@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Simulador.Civil.Model;
+using Simulador.Ui;
 
 namespace Simulador.Civil.Views;
 
@@ -146,7 +147,7 @@ public sealed class AdvisorView : ScrollViewer
             Cell(l.Item, r, 1);
             Cell(l.Quantity.ToString(l.Quantity >= 100 ? "0" : "0.##", CultureInfo.CurrentCulture), r, 2, right: true);
             Cell(l.Unit, r, 3);
-            var price = new NumericUpDown
+            var price = new CampoNumerico
             {
                 Value = (decimal)l.UnitPrice, Minimum = 0, Maximum = 1_000_000, Increment = 0.1m, FormatString = "0.00",
                 Margin = new Thickness(2), MinWidth = 100,
@@ -210,7 +211,7 @@ public sealed class AdvisorView : ScrollViewer
         _rules.Children.Clear();
         void Num(string label, Func<double> get, Action<double> set, double min, double max, double step)
         {
-            var n = new NumericUpDown { Value = (decimal)get(), Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = "0.##", Width = 140 };
+            var n = new CampoNumerico { Value = (decimal)get(), Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = "0.##", Width = 140 };
             n.ValueChanged += (_, e) => { if (e.NewValue is { } v) { set((double)v); Refresh(); } };
             _rules.Children.Add(new DockPanel
             {

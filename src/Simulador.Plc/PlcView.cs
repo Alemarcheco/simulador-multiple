@@ -17,6 +17,7 @@ using Simulador.Plc.Runtime.Fbd;
 using Simulador.Plc.Runtime.Ladder;
 using Simulador.Plc.Runtime.Profiles;
 using Simulador.Plc.Runtime.St;
+using Simulador.Ui;
 
 namespace Simulador.Plc;
 
@@ -41,7 +42,7 @@ internal sealed class PlcView : UserControl
     private readonly LadderEditor _ladder;
     private readonly ComboBox _fbdExamples;
     private readonly FbdEditor _fbd;
-    private readonly NumericUpDown _cycle;
+    private readonly CampoNumerico _cycle;
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _watch = new() { FontFamily = Mono, FontSize = 12 };
     private readonly ContentControl _ioHost = new();
@@ -62,7 +63,7 @@ internal sealed class PlcView : UserControl
         _profileBox = new ComboBox { ItemsSource = PlcProfiles.All, SelectedIndex = 1, MinWidth = 260 };
         _profileBox.SelectionChanged += (_, _) => ChangeProfile();
 
-        _cycle = new NumericUpDown { Minimum = 1, Maximum = 1000, Value = 10, Increment = 1, FormatString = "0", Width = 120 };
+        _cycle = new CampoNumerico { Minimum = 1, Maximum = 1000, Value = 10, Increment = 1, FormatString = "0", Width = 120 };
         _cycle.ValueChanged += (_, _) => _cpu.CycleTime = TimeSpan.FromMilliseconds((double)(_cycle.Value ?? 10));
 
         var load = new Button { Content = "Compilar y cargar" };

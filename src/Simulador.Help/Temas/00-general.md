@@ -92,6 +92,14 @@ Cada simulador se prepara la primera vez que abres su pestaña, para que el prog
 <!-- palabras: deshacer, volver atras, ctrl z, borre sin querer -->
 Sí, en los editores de esquemas, placas y planos: `Ctrl+Z` deshace y `Ctrl+Y` rehace. Si cerraste sin guardar, el cambio no se puede recuperar, así que guarda a menudo con `Ctrl+S`.
 
+## Campos de medidas con flechitas
+
+En todos los campos numéricos que tienen flechitas para subir y bajar:
+
+- **Un clic** en la flecha sube o baja un paso.
+- **Dejando pulsada** la flecha, el número sigue subiendo o bajando solo, y cada vez más rápido (pasos de 2, de 5 y de 10). El dibujo se actualiza al soltar.
+- **Escribiendo el número a mano**, no se aplica mientras escribes: se aplica al pulsar `Enter`, al pasar a otro campo o tras unos 3 segundos sin teclear.
+
 ## ¿Dónde están Nuevo, Abrir, Guardar y los ejemplos?
 <!-- palabras: menu, archivo, editar, ver, herramientas, barra de menus, abrir, guardar, ejemplos, plantillas, exportar -->
 En la **barra de menús**, justo debajo de la fila de pestañas (Archivo, Editar, Ver, Herramientas, Ayuda). Sus órdenes cambian según la pestaña y la sub-pestaña que estás viendo: en Circuitos › PCB, por ejemplo, Archivo ofrece abrir y guardar placas. Lo que se usa a cada momento (herramientas de dibujo, Simular) sigue en la barra de cada pestaña.
