@@ -267,6 +267,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         {
             new MenuCommand("Lista de materiales…", () => _ = ExportAsync(Reports.BillOfMaterials(_doc), "materiales")),
             new MenuCommand("Lista de cableado…", () => _ = ExportAsync(Reports.WireList(_doc), "cableado")),
+            new MenuCommand("Cable por calibre…", () => _ = ExportAsync(Reports.WireByGauge(_doc), "cable-por-calibre")),
             new MenuCommand("Plano de bornes…", () => _ = ExportAsync(Reports.TerminalPlan(_doc), "bornes")),
             new MenuCommand("Cables de campo…", () => _ = ExportAsync(Reports.CableList(_doc), "cables")),
         }) with { SeparatorBefore = true };
@@ -345,7 +346,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _library.SetSelectedDevice(ActiveCanvas.Selected as PanelDevice);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
-        _wireTab.Content = TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, sección, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (una U dentro de la canaleta; se cambia en las propiedades del armario).");
+        _wireTab.Content = WireTabContent();
         _terminalTab.Content = new ScrollViewer
         {
             Content = new StackPanel
@@ -354,7 +355,18 @@ internal sealed class TablerosView : DockPanel, IMenuSource
                 Children = { TableView(Reports.TerminalPlan(_doc), "Por dentro, el hilo que llega a cada borne; por fuera, el cable hacia el campo.", scroll: false), TableView(Reports.CableList(_doc), null, scroll: false) },
             },
         };
-        _bomTab.Content = TableView(Reports.BillOfMaterials(_doc), "Aparatos agrupados, montaje, bornes y cableado (+10 % de recortes). Escribe la referencia del fabricante en las propiedades de cada aparato.");
+        _bomTab.Content = new ScrollViewer
+        {
+            Content = new StackPanel
+            {
+                Spacing = 16,
+                Children =
+                {
+                    TableView(Reports.BillOfMaterials(_doc), "Aparatos agrupados, montaje, bornes, cableado por calibre (+10 % de recortes) y los terminales o punteras de cada calibre. Escribe la referencia del fabricante en las propiedades de cada aparato.", scroll: false),
+                    TableView(Reports.WireByGauge(_doc), "Metros de cable de cada calibre, todos los colores juntos. El calibre se elige en las propiedades del armario (por tipo de hilo) o en la pestaña Cableado (por potencial).", scroll: false),
+                },
+            },
+        };
         _checksTab.Content = ChecksView(checks);
         var errors = checks.Count(c => c.Level == CheckLevel.Error);
         var warnings = checks.Count(c => c.Level == CheckLevel.Aviso);
@@ -882,6 +894,71 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     }
 
     // ------------------------------------------------------------------ tablas
+
+    /// <summary>Pestaña Cableado: elegir el calibre de un potencial y la lista de hilos.</summary>
+    private Control WireTabContent()
+    {
+        var unit = _doc.GaugeUnit;
+        var numbers = _doc.Wires.Select(w => w.Number).Distinct()
+            .OrderBy(n => int.TryParse(n, out var i) ? i : int.MaxValue).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        string Item(string n)
+        {
+            var w = _doc.Wires.First(x => x.Number == n);
+            return $"Hilo {n} · {Reports.KindName(w.Kind)} · {WireGauge.Label(w.Section, unit)}{(_doc.SectionByWire.ContainsKey(n) ? " (fijado)" : "")}";
+        }
+        var potential = new ComboBox { ItemsSource = numbers.Select(Item).ToList(), SelectedIndex = numbers.Count > 0 ? 0 : -1, MinWidth = 260 };
+        var gauge = new AutoCompleteBox
+        {
+            ItemsSource = WireGauge.For(unit).Select(g => g.Name).ToList(),
+            FilterMode = AutoCompleteFilterMode.StartsWith,
+            Watermark = unit == GaugeUnit.Awg ? "p. ej. 14 AWG" : "p. ej. 2,5 mm²",
+            MinWidth = 140,
+        };
+        ToolTip.SetTip(gauge, "Escriba el calibre: 2,5 · 2,5 mm² · 14 AWG · #12 · 1/0 · 250 kcmil");
+        var set = new Button { Content = "Fijar calibre" };
+        var auto = new Button { Content = "Volver al calculado" };
+        var allKind = new Button { Content = "A todos los de su tipo" };
+        ToolTip.SetTip(allKind, "Pone este calibre a todos los hilos del mismo tipo (potencia, neutro, tierra, mando CA o mando CC).");
+        var info = new TextBlock { Foreground = Brushes.Firebrick, VerticalAlignment = VerticalAlignment.Center };
+        string? Selected() => potential.SelectedIndex >= 0 && potential.SelectedIndex < numbers.Count ? numbers[potential.SelectedIndex] : null;
+        double? Read()
+        {
+            var v = WireGauge.Parse(gauge.Text, unit);
+            info.Text = v is null ? "Calibre no reconocido." : "";
+            return v;
+        }
+        set.Click += (_, _) =>
+        {
+            if (Selected() is not { } n || Read() is not { } v) return;
+            _doc.SectionByWire[n] = v;
+            Commit($"Hilo {n}: {WireGauge.Label(v, unit)}");
+        };
+        allKind.Click += (_, _) =>
+        {
+            if (Selected() is not { } n || Read() is not { } v) return;
+            var kind = _doc.Wires.First(w => w.Number == n).Kind;
+            _doc.SectionByKind[kind] = v;
+            foreach (var k in _doc.Wires.Where(w => w.Kind == kind).Select(w => w.Number).Distinct()) _doc.SectionByWire.Remove(k);
+            Commit($"Hilos de {Reports.KindName(kind)}: {WireGauge.Label(v, unit)}");
+        };
+        auto.Click += (_, _) =>
+        {
+            if (Selected() is not { } n) return;
+            _doc.SectionByWire.Remove(n);
+            Commit($"Hilo {n}: calibre calculado");
+        };
+        var bar = new WrapPanel
+        {
+            Margin = new Thickness(0, 0, 0, 6),
+            Children = { new TextBlock { Text = "Calibre del potencial ", VerticalAlignment = VerticalAlignment.Center }, potential, gauge, set, allKind, auto, info },
+        };
+        foreach (var c in bar.Children) c.Margin = new Thickness(0, 2, 6, 2);
+        var panel = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Top);
+        panel.Children.Add(bar);
+        panel.Children.Add(TableView(Reports.WireList(_doc), "Cada hilo de borne a borne, con el número de su potencial, calibre, color y largo por las canaletas. El largo incluye 60 mm por punta para pelar y peinar, y la reserva de cable de cada conexión (una U dentro de la canaleta; se cambia en las propiedades del armario). El calibre de cada tipo de hilo se elige en las propiedades del armario; aquí se fija el de un potencial concreto."));
+        return panel;
+    }
 
     private Control TableView(ReportTable table, string? note, bool scroll = true)
     {

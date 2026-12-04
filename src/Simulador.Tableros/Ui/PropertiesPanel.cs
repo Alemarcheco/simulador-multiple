@@ -304,6 +304,34 @@ internal sealed class PropertiesPanel : ScrollViewer
             TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7,
             Text = "Una U dentro de la canaleta en cada conexión: el hilo entra, sigue un poco al revés de su camino y regresa. Se dibuja en la placa y en 3D y se suma al largo de cada hilo.",
         });
+        Combo("Calibres en", ["mm² (IEC)", "AWG / kcmil"], (int)doc.GaugeUnit, i =>
+        {
+            var unit = (GaugeUnit)i;
+            if (unit == doc.GaugeUnit) return;
+            doc.GaugeUnit = unit;
+            // Los calibres ya fijados pasan al de la otra tabla que los cubre (igual o mayor).
+            foreach (var k in doc.SectionByKind.Keys.ToList()) doc.SectionByKind[k] = WireGauge.AtLeast(doc.SectionByKind[k], unit).Mm2;
+            foreach (var k in doc.SectionByWire.Keys.ToList()) doc.SectionByWire[k] = WireGauge.AtLeast(doc.SectionByWire[k], unit).Mm2;
+        });
+        Combo("Terminales en los bornes", ["Punteras (dobles si van dos hilos)", "Terminales de horquilla preaislados", "Terminales de ojal preaislados"],
+            (int)doc.TerminalStyle, i => doc.TerminalStyle = (TerminalStyle)i);
+        var gauges = WireGauge.For(doc.GaugeUnit);
+        foreach (var kind in new[] { WireKind.Potencia, WireKind.Neutro, WireKind.Tierra, WireKind.Mando, WireKind.MandoDc })
+        {
+            var fixedMm2 = doc.SectionByKind.GetValueOrDefault(kind);
+            var index = fixedMm2 > 0 ? Array.IndexOf(gauges, WireGauge.Nearest(fixedMm2, doc.GaugeUnit)) + 1 : 0;
+            var k = kind;
+            Combo($"Calibre de {Reports.KindName(kind)}", gauges.Select(g => g.Label).Prepend("Automático (según el esquema)").ToArray(), index, i =>
+            {
+                if (i == 0) doc.SectionByKind.Remove(k);
+                else doc.SectionByKind[k] = gauges[i - 1].Mm2;
+            });
+        }
+        _stack.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7,
+            Text = "El calibre que elija aquí vale para todos los hilos de ese tipo. Para un potencial concreto (un número de hilo), fíjelo en la pestaña Cableado. Los metros por calibre y los terminales de cada calibre salen en Materiales.",
+        });
 
         _stack.Children.Add(new TextBlock { Text = "Temperatura", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 12, 0, 0) });
         Number("Temperatura ambiente (°C)", e.AmbientC, -20, 60, v => e.AmbientC = v);
