@@ -97,3 +97,7 @@ Selecciona el componente en el esquema y escribe su **Huella (PCB)** a la derech
 ## ¿Cómo sé que el PDF de transferencia está a escala?
 <!-- palabras: escala, tamaño, imprimir, impresora, ajustar pagina -->
 Imprime con la opción «tamaño real» o «100 %» (sin «ajustar a la página») y mide la regla de 50 mm que lleva la hoja. Si no mide 50 mm, la impresora ha cambiado la escala.
+
+## Bloquear un componente
+
+Clic derecho sobre un componente, etiqueta o huella del PCB (en el PCB, «Colocar automáticamente» no mueve las huellas bloqueadas) › **Bloquear posición**: ya no se mueve ni gira sin querer (aparece un candado azul). Vuelve a pulsarlo, o **Desbloquear**, para soltarlo. Se guarda en el archivo.

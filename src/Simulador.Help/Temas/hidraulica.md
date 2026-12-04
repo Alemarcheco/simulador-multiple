@@ -55,3 +55,7 @@ En el menú **Archivo**: `Guardar` crea un `.hidx` e `Informe…` guarda un info
 ## ¿Cómo conecto la red con un PLC?
 <!-- palabras: plc, electrovalvula, banco de pruebas, control de nivel -->
 Abre el ejemplo «Control de nivel con electroválvula». Para manejarlo con un PLC real y un motor eléctrico, usa el **Banco de pruebas**, que ya trae un montaje de llenado de tanque. Ver [Banco de pruebas](#banco).
+
+## Bloquear un componente
+
+Clic derecho sobre un depósito, tanque, nudo o instrumento (con la herramienta de seleccionar) › **Bloquear posición**: ya no se mueve ni gira sin querer (aparece un candado azul). Vuelve a pulsarlo, o **Desbloquear**, para soltarlo. Se guarda en el archivo.

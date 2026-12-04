@@ -46,3 +46,7 @@ La velocidad depende del caudal que pasa por las válvulas. Pon un **regulador d
 - Comprueba que hay presión: la manguera con aire se ve azul.
 - Si la carga es mayor que la fuerza del émbolo (presión × área), no se mueve. Baja la carga o sube la presión.
 - Una toma sin manguera escapa a la atmósfera: si te falta una conexión, el aire se va por ahí.
+
+## Bloquear un componente
+
+Clic derecho sobre un componente (con la herramienta de seleccionar) › **Bloquear posición**: ya no se mueve ni gira sin querer (aparece un candado azul). Vuelve a pulsarlo, o **Desbloquear**, para soltarlo. Se guarda en el archivo.

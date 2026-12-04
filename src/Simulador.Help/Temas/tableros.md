@@ -73,6 +73,16 @@ Las medidas de cada modelo dicen de qué ficha salen; las que no se pudieron lee
 
 El ejemplo **Variador con ventilación, prensaestopas y canaletas de marca** (Archivo › Ejemplos) lo trae todo puesto.
 
+## Bloquear la posición o el tamaño
+
+Haz **clic derecho** sobre un aparato, un carril o una canaleta (en la placa, la puerta o en «Techo, suelo y laterales»):
+
+- **Bloquear posición**: ya no se mueve, ni arrastrando, ni con las flechas, ni cambiando X/Y en Propiedades. «Distribuir» tampoco lo mueve: lo deja donde está y coloca lo demás.
+- **Bloquear tamaño**: no se puede cambiar su ancho, alto, fondo ni largo, ni cambiarlo por otro modelo de la librería.
+- **Bloquear todo**: las dos cosas. **Desbloquear** quita las dos.
+
+Lo bloqueado lleva un candado en la esquina: **rojo** = todo bloqueado, **azul con P** = solo la posición, **morado con T** = solo el tamaño. Las mismas casillas están arriba en Propiedades. El bloqueo se guarda en el archivo .tablero.
+
 ## Vista 3D
 <!-- contexto: Vista 3D -->
 <!-- palabras: 3d, girar, puerta abierta, envolvente, ver, maqueta -->

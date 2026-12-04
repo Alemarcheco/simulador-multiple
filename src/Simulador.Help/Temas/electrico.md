@@ -82,3 +82,7 @@ Puede ser un cortocircuito real (los cortos dan kA) o la corriente de arranque d
 ## ¿Qué ejemplos hay?
 <!-- palabras: ejemplos, estrella triangulo, inversion de giro, conmutada, telerruptor, minutero, cascada, garaje -->
 Arranque directo, inversión de giro con enclavamiento, estrella-triángulo, luz conmutada desde tres puntos, telerruptor y minutero, bomba con flotador y selector, cintas en cascada, puerta de garaje, cuadro de vivienda con diferencial, transformador de mando 230/24 V, variador con dos sentidos y marcha-paro con PLC.
+
+## Bloquear un componente
+
+Clic derecho sobre un símbolo › **Bloquear posición**: ya no se mueve ni gira sin querer (aparece un candado azul). Vuelve a pulsarlo, o **Desbloquear**, para soltarlo. Se guarda en el archivo.
