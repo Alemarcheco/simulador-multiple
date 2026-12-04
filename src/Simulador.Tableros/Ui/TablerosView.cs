@@ -211,7 +211,59 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         bar.Children.Add(_showWires);
         ToolTip.SetTip(_showWires, "Dibuja el recorrido de los hilos por las canaletas");
         B("⤢ Ajustar", "Encuadra la vista", () => { foreach (var c in Canvases) c.Fit(); _view3d.ResetView(); });
+        AddMeasureTools(bar);
         return bar;
+    }
+
+    /// <summary>
+    /// Reglas en mm o cm, rejilla con imán y selección por área: valen para la placa, la puerta y el desarrollo, y se
+    /// recuerdan mientras el programa está abierto.
+    /// </summary>
+    private void AddMeasureTools(WrapPanel bar)
+    {
+        bar.Children.Add(new Separator { Width = 10 });
+        var area = new ToggleButton { Content = "⬚ Selección por área", Margin = new Thickness(0, 0, 4, 0) };
+        ToolTip.SetTip(area, "Activado: arrastrar con el botón izquierdo en una zona vacía dibuja un rectángulo y selecciona lo que queda dentro (hacia la izquierda, también lo que toca).\n" +
+            "Sin activarlo también puedes: Ctrl o Mayús + arrastrar en vacío, Ctrl o Mayús + clic para añadir o quitar uno, Ctrl+A para todo.\n" +
+            "Con varios seleccionados: arrastra uno para mover el conjunto, flechas para moverlo 1 mm (Mayús, 10 mm), Supr para borrarlo.");
+        var rulers = new ToggleButton { Content = "📏 Reglas", IsChecked = true, Margin = new Thickness(0, 0, 4, 0) };
+        ToolTip.SetTip(rulers, "Reglas arriba y a la izquierda con el cero en la esquina de la placa (o de la puerta). Abajo a la derecha se ve dónde está el ratón en mm y cm.");
+        var units = new ComboBox { ItemsSource = new[] { "mm", "cm" }, SelectedIndex = 0, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(units, "Unidad de los números de las reglas");
+        var grid = new ToggleButton { Content = "▦ Rejilla", Margin = new Thickness(0, 0, 4, 0) };
+        ToolTip.SetTip(grid, "Muestra u oculta la rejilla. Cada 10 cuadros la línea es más marcada.");
+        (string Name, double Mm)[] steps = [("1 mm", 1), ("5 mm", 5), ("1 cm (10 mm)", 10), ("2,5 cm (25 mm)", 25), ("5 cm (50 mm)", 50), ("10 cm (100 mm)", 100)];
+        var step = new ComboBox { ItemsSource = steps.Select(s => s.Name).ToArray(), SelectedIndex = 2, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(step, "Tamaño de los cuadros de la rejilla");
+        var snap = new CheckBox { Content = "Imán a la rejilla", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(snap, "Con la rejilla visible, lo que arrastras se ajusta a sus líneas (los aparatos de carril siguen centrados en el carril).");
+        void Apply()
+        {
+            foreach (var c in Canvases)
+            {
+                c.AreaSelectMode = area.IsChecked == true;
+                c.ShowRulers = rulers.IsChecked == true;
+                c.UnitsCm = units.SelectedIndex == 1;
+                c.ShowGrid = grid.IsChecked == true;
+                c.GridStep = steps[Math.Max(0, step.SelectedIndex)].Mm;
+                c.SnapToGrid = snap.IsChecked == true;
+                c.InvalidateVisual();
+            }
+            snap.IsEnabled = step.IsEnabled = grid.IsChecked == true;
+        }
+        area.IsCheckedChanged += (_, _) => Apply();
+        rulers.IsCheckedChanged += (_, _) => Apply();
+        units.SelectionChanged += (_, _) => Apply();
+        grid.IsCheckedChanged += (_, _) => Apply();
+        step.SelectionChanged += (_, _) => Apply();
+        snap.IsCheckedChanged += (_, _) => Apply();
+        bar.Children.Add(area);
+        bar.Children.Add(rulers);
+        bar.Children.Add(units);
+        bar.Children.Add(grid);
+        bar.Children.Add(step);
+        bar.Children.Add(snap);
+        Apply();
     }
 
     private Control Build3DTab()
@@ -272,7 +324,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }) with { SeparatorBefore = true };
         yield return new MenuCommand("Deshacer", Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _historyPos > 0 };
         yield return new MenuCommand("Rehacer", Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _historyPos < _history.Count - 1 };
-        yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", SeparatorBefore = true };
+        yield return new MenuCommand("Seleccionar todo", () => ActiveCanvas.SelectAll()) { Menu = MenuNames.Edit, Shortcut = "Ctrl+A", SeparatorBefore = true, ToolTip = "Todo lo de la placa, la puerta o el desarrollo que estás viendo" };
+        yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr" };
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Poner prensaestopas y ventilación", () => Commit(PanelBuilder.AddEnclosureAccessories(_doc)))
@@ -729,15 +782,17 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private void DeleteSelected()
     {
         var canvas = ActiveCanvas;
-        switch (canvas.Selected)
-        {
-            case PanelDevice d: _doc.Devices.Remove(d); break;
-            case DinRail r: _doc.Rails.Remove(r); break;
-            case Duct k: _doc.Ducts.Remove(k); break;
-            default: return;
-        }
+        var items = canvas.SelectedItems.ToList();
+        if (items.Count == 0) return;
+        foreach (var o in items)
+            switch (o)
+            {
+                case PanelDevice d: _doc.Devices.Remove(d); break;
+                case DinRail r: _doc.Rails.Remove(r); break;
+                case Duct k: _doc.Ducts.Remove(k); break;
+            }
         canvas.Select(null);
-        Commit("Borrado");
+        Commit(items.Count > 1 ? $"Borrados {items.Count} elementos" : "Borrado");
     }
 
     // ------------------------------------------------------------------ esquema
