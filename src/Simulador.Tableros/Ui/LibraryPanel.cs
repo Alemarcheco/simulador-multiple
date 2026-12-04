@@ -47,6 +47,8 @@ internal sealed class LibraryPanel : DockPanel
     /// <summary>Cambiar el aparato seleccionado en el tablero por esta entrada.</summary>
     public event Action<PanelDevice, LibraryEntry>? ReplaceRequested;
     public event Action? ImportRequested;
+    /// <summary>Abrir la ventana para descargar modelos 3D de las páginas de los fabricantes.</summary>
+    public event Action? DownloadRequested;
 
     public LibraryPanel()
     {
@@ -58,6 +60,9 @@ internal sealed class LibraryPanel : DockPanel
         var import = new Button { Content = "📥 Importar .edz o STEP…", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         ToolTip.SetTip(import, "Paquetes .edz o modelos STEP (.stp, .step, .zip) de la web del fabricante. Aparecen en esta lista al terminar.");
         import.Click += (_, _) => ImportRequested?.Invoke();
+        var download = new Button { Content = "🌐 Descargar de fabricantes…", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ToolTip.SetTip(download, "Abre las páginas de descargas 3D de Schneider, Siemens, ABB, Phoenix Contact, Rittal… Lo que descargues (STEP, EDZ) entra solo en esta librería.");
+        download.Click += (_, _) => DownloadRequested?.Invoke();
 
         var top = new StackPanel { Spacing = 6, Margin = new Thickness(8, 8, 8, 4), Children = { title, tip, _tabs, _search, _filter, _count } };
         foreach (var c in LibraryCategory.All)
@@ -86,7 +91,7 @@ internal sealed class LibraryPanel : DockPanel
         var bottom = new StackPanel
         {
             Spacing = 6, Margin = new Thickness(8, 4, 8, 8),
-            Children = { new Border { Child = _preview, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center }, _info, _add, _replace, import },
+            Children = { new Border { Child = _preview, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center }, _info, _add, _replace, import, download },
         };
         SetDock(bottom, Dock.Bottom);
         Children.Add(bottom);
