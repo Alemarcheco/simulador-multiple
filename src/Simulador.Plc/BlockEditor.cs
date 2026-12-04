@@ -273,6 +273,45 @@ internal sealed class BlockEditor : UserControl, IMenuSource
         Changed?.Invoke();
     }
 
+    // ---- Copiar y pegar ----
+    private static Block? _clip;
+
+    private Block? CopyTarget => _selected ?? (_selectedSlot is { } s && s.Parent.Inputs[s.Input] is { Op: not "num" } b ? b : null);
+
+    /// <summary>Copia el bloque seleccionado (con lo que lleva dentro) o el que está en el hueco seleccionado.</summary>
+    public void CopySelection()
+    {
+        if (CopyTarget is not { } b) return;
+        _clip = b.Clone();
+        _hint.Text = "Copiado. Pegar (Ctrl+V) lo pone debajo del bloque seleccionado o en el hueco seleccionado.";
+    }
+
+    public void Paste()
+    {
+        if (_clip is null) return;
+        var block = _clip.Clone();
+        if (block.Def.IsStatement)
+        {
+            if (_selected is not null && Find(_selected) is var (list, i)) list.Insert(i + 1, block);
+            else (_selectedList ?? _program.Loop).Add(block);
+            Select(block);
+        }
+        else
+        {
+            var slot = _selectedSlot ?? FirstLiteralSlot(_selected);
+            if (slot is not { } s)
+            {
+                _hint.Text = "Este bloque va dentro de un hueco: haz clic primero en el hueco donde pegarlo.";
+                return;
+            }
+            s.Parent.Inputs[s.Input] = block;
+            _selectedSlot = s;
+            _selected = null;
+        }
+        Render();
+        Changed?.Invoke();
+    }
+
     private void Delete()
     {
         if (_selectedSlot is { } s)
@@ -628,6 +667,11 @@ internal sealed class BlockEditor : UserControl, IMenuSource
         };
         yield return new MenuCommand("Abrir bloques…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abre un programa de bloques (.bloques.json)" };
         yield return new MenuCommand("Guardar bloques…", () => _ = SaveAsync()) { Quick = QuickAction.Save };
+        yield return new MenuCommand("Cortar", () => { if (CopyTarget is null) return; CopySelection(); Delete(); }) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => CopyTarget is not null };
+        yield return new MenuCommand("Copiar", CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => CopyTarget is not null };
+        yield return new MenuCommand("Pegar", Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _clip is not null };
+        yield return new MenuCommand("Duplicar", Duplicate) { Menu = MenuNames.Edit, IsEnabled = () => _selected is not null };
+        yield return new MenuCommand("Borrar", Delete) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _selected is not null || _selectedSlot is not null };
     }
 
     private async Task OpenAsync()

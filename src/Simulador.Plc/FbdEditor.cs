@@ -5,6 +5,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Simulador.Core.Editing;
 using Simulador.Plc.Runtime;
 using Simulador.Plc.Runtime.Fbd;
 
@@ -298,6 +299,86 @@ internal sealed class FbdEditor : UserControl
         if (j < 0 || j >= _program.Networks.Count) return;
         _program.Networks.RemoveAt(i);
         _program.Networks.Insert(j, net);
+    }
+
+    // ---- Copiar y pegar (bloques con lo que llevan conectado, salidas y redes enteras) ----
+    private const string ClipKey = "plc-fbd";
+
+    public bool CanCopy => _selection is FbdGate or FbdInstance or FbdOperand or FbdAssignment or FbdNetwork;
+    public static bool CanPaste => Portapapeles.Tiene(ClipKey);
+    public bool CanDelete => _selection is not null;
+
+    public void CopySelection()
+    {
+        if (!CanCopy) return;
+        Portapapeles.Poner(ClipKey, Duplicar.Clonar(_selection!));
+        _hint.Text = "Copiado. Pegar (Ctrl+V) pone una red nueva debajo de la seleccionada (una salida, en la misma red).";
+    }
+
+    public void CutSelection()
+    {
+        if (!CanCopy) return;
+        CopySelection();
+        Delete();
+        Rebuild();
+    }
+
+    public void DeleteSelection()
+    {
+        Delete();
+        Rebuild();
+    }
+
+    public void Paste()
+    {
+        if (Portapapeles.Sacar<object>(ClipKey) is not { } item) return;
+        int index = TargetNetwork() is { } t ? _program.Networks.IndexOf(t) + 1 : _program.Networks.Count;
+        switch (item)
+        {
+            case FbdNetwork net:
+                RenameInstances(net.Root);
+                _program.Networks.Insert(index, net);
+                _selection = net;
+                break;
+            case FbdAssignment a:
+                if (TargetNetwork() is not { } target) return;
+                target.Outputs.Add(a);
+                _selection = a;
+                break;
+            case FbdNode node:
+                RenameInstances(node);
+                var newNet = new FbdNetwork { Root = node };
+                newNet.Outputs.Add(new FbdAssignment(node is FbdGate g && !FbdGate.IsBoolean(g.Kind) ? "%MW0" : _defaultOutput()));
+                _program.Networks.Insert(index, newNet);
+                _selection = node;
+                break;
+        }
+        Rebuild();
+    }
+
+    private static IEnumerable<FbdInstance> Instances(FbdNode? node)
+    {
+        switch (node)
+        {
+            case FbdInstance fb:
+                yield return fb;
+                foreach (var i in fb.Inputs.Values.SelectMany(Instances)) yield return i;
+                break;
+            case FbdGate g:
+                foreach (var i in g.Inputs.SelectMany(Instances)) yield return i;
+                break;
+        }
+    }
+
+    /// <summary>Da nombres nuevos (T2, C3…) a los temporizadores y contadores de lo pegado.</summary>
+    private void RenameInstances(FbdNode? root)
+    {
+        var used = _program.Nodes().OfType<FbdInstance>().Select(i => i.Instance).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var fb in Instances(root))
+        {
+            fb.Instance = Duplicar.SiguienteNombre(fb.Instance, used.Contains);
+            used.Add(fb.Instance);
+        }
     }
 
     private void Delete()

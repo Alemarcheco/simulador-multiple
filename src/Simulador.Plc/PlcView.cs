@@ -107,6 +107,10 @@ internal sealed class PlcView : UserControl
             new MenuCommand("Nuevo programa", () => { _ladder.Document = new LadderDocument(); _ladderExamples.SelectedIndex = -1; }) { Quick = QuickAction.New },
             new MenuCommand("Abrir programa…", () => _ = OpenLadderAsync()) { Quick = QuickAction.Open },
             new MenuCommand("Guardar programa…", () => _ = SaveLadderAsync()) { Quick = QuickAction.Save },
+            new MenuCommand("Cortar", _ladder.CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _ladder.CanCopy },
+            new MenuCommand("Copiar", _ladder.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _ladder.CanCopy },
+            new MenuCommand("Pegar", _ladder.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => LadderEditor.CanPaste },
+            new MenuCommand("Borrar", _ladder.DeleteSelection) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _ladder.CanDelete },
         ]);
         var ldTop = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
         ldTop.Children.Add(Label("Ejemplo:"));
@@ -126,6 +130,10 @@ internal sealed class PlcView : UserControl
             new MenuCommand("Nuevo programa", () => { _fbd.Program = new FbdProgram(); _fbdExamples.SelectedIndex = -1; }) { Quick = QuickAction.New },
             new MenuCommand("Abrir programa…", () => _ = OpenFbdAsync()) { Quick = QuickAction.Open },
             new MenuCommand("Guardar programa…", () => _ = SaveFbdAsync()) { Quick = QuickAction.Save },
+            new MenuCommand("Cortar", _fbd.CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _fbd.CanCopy },
+            new MenuCommand("Copiar", _fbd.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _fbd.CanCopy },
+            new MenuCommand("Pegar", _fbd.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => FbdEditor.CanPaste },
+            new MenuCommand("Borrar", _fbd.DeleteSelection) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _fbd.CanDelete },
         ]);
         var fbdTop = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
         fbdTop.Children.Add(Label("Ejemplo:"));

@@ -170,6 +170,10 @@ public sealed partial class EdificacionView : DockPanel, IMenuSource
         yield return new MenuCommand("Exportar esquema eléctrico para Instalaciones eléctricas (.selx)…", () => _ = ExportSchematicAsync());
         yield return new MenuCommand("Deshacer", _doc.Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _doc.CanUndo };
         yield return new MenuCommand("Rehacer", _doc.Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _doc.CanRedo };
+        yield return new MenuCommand("Cortar", _plan.CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, SeparatorBefore = true, IsEnabled = () => _plan.CanCopy };
+        yield return new MenuCommand("Copiar", _plan.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _plan.CanCopy };
+        yield return new MenuCommand("Pegar", _plan.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _plan.CanPaste };
+        yield return new MenuCommand("Borrar", _plan.DeleteSelection) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _plan.CanDelete };
         yield return new MenuCommand("Encuadrar el plano", _plan.ZoomToFit) { Menu = MenuNames.View };
     }
 

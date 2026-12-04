@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Simulador.Core.Editing;
 using Simulador.Tableros.Model;
 using Simulador.Tableros.Rendering;
 
@@ -28,6 +29,8 @@ internal sealed class PanelCanvas : Control
     private Point? _rightPress;
     private (object Item, double Dx, double Dy, double X0, double Y0)? _drag;
     private bool _moved;
+    // Ctrl + arrastrar: al empezar a mover se deja el original en su sitio y se arrastra una copia.
+    private Point? _copyFrom;
 
     public object? Selected { get; private set; }
     public bool ShowWires { get; set; } = true;
@@ -583,6 +586,7 @@ internal sealed class PanelCanvas : Control
             }
             _drag = (hit, x - ix, y - iy, ix, iy);
             _moved = false;
+            _copyFrom = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pt.Position : null;
             e.Pointer.Capture(this);
             Hint?.Invoke(hit switch
             {
@@ -617,6 +621,16 @@ internal sealed class PanelCanvas : Control
             return;
         }
         if (_drag is not { } drag) return;
+        if (_copyFrom is { } cf)
+        {
+            if (Math.Abs(p.X - cf.X) + Math.Abs(p.Y - cf.Y) < Duplicar.UmbralArrastre) return;
+            _copyFrom = null;
+            var copy = AddCopy(drag.Item);
+            drag = (copy, drag.Dx, drag.Dy, drag.X0, drag.Y0);
+            _drag = drag;
+            Select(copy);
+            Hint?.Invoke("Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+        }
         var (x, y) = ToMm(p);
         double nx = x - drag.Dx, ny = y - drag.Dy;
         switch (drag.Item)
@@ -692,10 +706,67 @@ internal sealed class PanelCanvas : Control
         if (_drag is { } drag && _moved)
         {
             var name = drag.Item switch { PanelDevice d => d.Tag, DinRail => "carril", Duct => "canaleta", _ => "" };
-            Modified?.Invoke($"Mover {name}");
+            Modified?.Invoke(_draggingCopy ? $"Copiar {name}" : $"Mover {name}");
             SelectionChanged?.Invoke();
         }
         _drag = null;
+        _copyFrom = null;
+        _draggingCopy = false;
+    }
+
+    // ------------------------------------------------------------------ copiar y pegar
+    private const string ClipKey = "tableros";
+    private bool _draggingCopy;
+    private int _pasteCount;
+
+    public bool CanCopy => Selected is PanelDevice or DinRail or Duct;
+    public static bool CanPaste => Portapapeles.Tiene(ClipKey);
+
+    public void CopySelection()
+    {
+        if (!CanCopy) return;
+        Portapapeles.Poner(ClipKey, Duplicar.Clonar(Selected!));
+        _pasteCount = 0;
+        Hint?.Invoke("Copiado. Pulsa Pegar (Ctrl+V) para poner otro igual al lado.");
+    }
+
+    /// <summary>Pega lo copiado un poco desplazado (cada pegado, un paso más) y lo deja seleccionado.</summary>
+    public void Paste()
+    {
+        if (Portapapeles.Ver(ClipKey) is not { } src) return;
+        _pasteCount++;
+        var copy = AddCopy(src, 20 * _pasteCount);
+        _draggingCopy = false;
+        Select(copy);
+        Modified?.Invoke("Pegar");
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Añade al tablero una copia del elemento (nombre nuevo si es un aparato) y la devuelve.</summary>
+    private object AddCopy(object item, double offset = 0)
+    {
+        _draggingCopy = true;
+        switch (Duplicar.Clonar(item))
+        {
+            case PanelDevice d:
+                d.Tag = Duplicar.SiguienteNombre(d.Tag, t => _doc.Devices.Any(o => o.Tag == t));
+                d.X += offset; d.Y += offset;
+                d.Rear = Rear;
+                _doc.Devices.Add(d);
+                return d;
+            case DinRail r:
+                r.Y += offset;
+                r.Rear = Rear;
+                _doc.Rails.Add(r);
+                return r;
+            case Duct k:
+                k.X += offset; k.Y += offset;
+                k.Rear = Rear;
+                _doc.Ducts.Add(k);
+                return k;
+            default:
+                return item;
+        }
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

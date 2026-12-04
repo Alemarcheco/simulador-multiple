@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Simulador.Core.Editing;
 
 namespace Simulador.Hidraulica.Neumatica.Ui;
 
@@ -44,6 +45,7 @@ public sealed class PneumaticCanvas : Control
     private readonly List<PortPoint> _tubePoints = [];
     private Point _mouse;
     private PneumaticComponent? _dragging;
+    private Point? _copyFrom; // Ctrl + arrastrar: se arrastra una copia
     private Point _dragOffset;
     private string? _heldValve;
     private string? _heldCoil;
@@ -564,7 +566,13 @@ public sealed class PneumaticCanvas : Control
             {
                 var hit = HitTest(pos);
                 Selected = hit;
-                if (hit is PneumaticComponent c) { _dragging = c; _dragOffset = new Point(c.X - pos.X, c.Y - pos.Y); e.Pointer.Capture(this); }
+                if (hit is PneumaticComponent c)
+                {
+                    _dragging = c;
+                    _dragOffset = new Point(c.X - pos.X, c.Y - pos.Y);
+                    _copyFrom = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pos : null;
+                    e.Pointer.Capture(this);
+                }
                 break;
             }
             case PneuTool.Delete:
@@ -623,6 +631,14 @@ public sealed class PneumaticCanvas : Control
         _mouse = e.GetPosition(this);
         if (_dragging is not null)
         {
+            if (_copyFrom is { } cf)
+            {
+                if (Math.Abs(_mouse.X - cf.X) + Math.Abs(_mouse.Y - cf.Y) < Duplicar.UmbralArrastre) return;
+                _copyFrom = null;
+                _dragging = AddCopy(_dragging, 0);
+                Selected = _dragging;
+                Hint?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+            }
             _dragging.X = Snap(_mouse.X + _dragOffset.X);
             _dragging.Y = Snap(_mouse.Y + _dragOffset.Y);
             InvalidateVisual();
@@ -633,6 +649,7 @@ public sealed class PneumaticCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        _copyFrom = null;
         if (_dragging is not null) { _dragging = null; DesignChanged?.Invoke(this, EventArgs.Empty); InvalidateMeasure(); }
         if (_heldValve is not null) { _sim?.SetPressed(_heldValve, false); _heldValve = null; ControlUsed?.Invoke(this, EventArgs.Empty); }
         if (_heldCoil is not null) { _sim?.SetCoil(_heldCoil, false); _heldCoil = null; ControlUsed?.Invoke(this, EventArgs.Empty); }
@@ -746,6 +763,54 @@ public sealed class PneumaticCanvas : Control
         int found = 0;
         for (int i = 1; ; i++)
             if (!used.Contains("Y" + i) && found++ == extra) return "Y" + i;
+    }
+
+    // ---------------------------------------------------------------- Copiar y pegar
+    private const string ClipKey = "neumatica";
+    private int _pasteCount;
+
+    public bool CanEdit => !DesignLocked && _sim is null;
+    public bool CanCopy => _selected is PneumaticComponent;
+    public bool CanPaste => CanEdit && Portapapeles.Tiene(ClipKey);
+
+    public void CopySelection()
+    {
+        if (_selected is not PneumaticComponent c) return;
+        Portapapeles.Poner(ClipKey, Duplicar.Clonar(c));
+        _pasteCount = 0;
+        Hint?.Invoke(this, "Copiado. Pulsa Pegar (Ctrl+V) para poner otro igual al lado.");
+    }
+
+    public void Paste()
+    {
+        if (!CanPaste || Portapapeles.Ver(ClipKey) is not PneumaticComponent src) return;
+        _pasteCount++;
+        Selected = AddCopy(src, 40 * _pasteCount);
+        DesignChanged?.Invoke(this, EventArgs.Empty);
+        InvalidateMeasure();
+    }
+
+    public void DeleteSelected()
+    {
+        if (CanEdit && _selected is not null) Delete(_selected);
+    }
+
+    /// <summary>Añade una copia (sin tubos) con el siguiente nombre libre; las electroválvulas reciben bobinas nuevas.</summary>
+    private PneumaticComponent AddCopy(PneumaticComponent item, double offset)
+    {
+        var c = Duplicar.Clonar(item);
+        var prefix = System.Text.RegularExpressions.Regex.Replace(c.Id, "[0-9]+$", "");
+        c.Id = _circuit.NextId(prefix.Length > 0 ? prefix : "C");
+        c.X += offset;
+        c.Y += offset;
+        if (c is DirectionalValve v)
+        {
+            bool both = !string.IsNullOrEmpty(v.Coil14) && !string.IsNullOrEmpty(v.Coil12);
+            if (!string.IsNullOrEmpty(v.Coil14)) v.Coil14 = NextCoil();
+            if (!string.IsNullOrEmpty(v.Coil12)) v.Coil12 = NextCoil(both ? 1 : 0);
+        }
+        _circuit.Components.Add(c);
+        return c;
     }
 
     private void Delete(object element)

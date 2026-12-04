@@ -105,6 +105,27 @@ public sealed class BuildingDocument : IBuildingModel
         OnChanged();
     }
 
+    /// <summary>
+    /// Cambio sin nuevo punto de deshacer: para seguir moviendo con el ratón lo que se acaba de crear con <see cref="Edit"/>
+    /// (Ctrl + arrastrar deja una copia que se mueve hasta soltar; se deshace de una vez).
+    /// </summary>
+    public void EditLive(Action<Editor> change)
+    {
+        change(new Editor(this));
+        OnChanged();
+    }
+
+    /// <summary>¿Se puede copiar este elemento? (luminarias, contactos, columnas, vigas, muros y escaleras).</summary>
+    public bool CanCopy(string? id) => id is not null &&
+        (_fixtures.Any(f => f.Id == id) || _columns.Any(c => c.Id == id) || _beams.Any(b => b.Id == id) ||
+         _walls.Any(w => w.Id == id) || _stairs.Any(s => s.Id == id));
+
+    /// <summary>Copia inmutable del elemento (para el portapapeles), o null si no se copia.</summary>
+    public object? Find(string? id) =>
+        (object?)_fixtures.FirstOrDefault(f => f.Id == id) ?? (object?)_columns.FirstOrDefault(c => c.Id == id) ??
+        (object?)_beams.FirstOrDefault(b => b.Id == id) ?? (object?)_walls.FirstOrDefault(w => w.Id == id) ??
+        _stairs.FirstOrDefault(s => s.Id == id);
+
     public void Undo()
     {
         if (_undo.Count == 0) return;
@@ -289,6 +310,88 @@ public sealed class BuildingDocument : IBuildingModel
         public void Replace(Stair old, Stair @new) => _d._stairs[_d._stairs.IndexOf(old)] = @new;
 
         /// <summary>Borra un elemento por id junto con lo que depende de él (huecos de un muro, rutas de un elemento).</summary>
+        /// <summary>
+        /// Pone una copia de <paramref name="item"/> desplazada <paramref name="offset"/> en el nivel dado y devuelve su Id
+        /// (null si no cabe, p. ej. un tomacorriente sin muro cerca). Los elementos de pared se pegan al muro más cercano.
+        /// </summary>
+        public string? AddCopy(object item, Point2 offset, string levelId)
+        {
+            switch (item)
+            {
+                case PlacedFixture f:
+                {
+                    var placed = PlaceFixtureCopy(f, offset, levelId);
+                    if (placed is null) return null;
+                    var t = FixtureCatalog.ByKind(f.Kind);
+                    var copy = placed with { Id = NewId("F"), ComponentId = NewComponentId(t?.ComponentPrefix ?? Prefix(f.ComponentId)) };
+                    _d._fixtures.Add(copy);
+                    return copy.Id;
+                }
+                case Column c:
+                {
+                    var copy = c with { Id = NewId("K"), LevelId = levelId, Center = c.Center + offset };
+                    _d._columns.Add(copy);
+                    return copy.Id;
+                }
+                case Beam b:
+                {
+                    var copy = b with { Id = NewId("T"), LevelId = levelId, Start = b.Start + offset, End = b.End + offset };
+                    _d._beams.Add(copy);
+                    return copy.Id;
+                }
+                case Wall w:
+                {
+                    var copy = w with { Id = NewId("M"), LevelId = levelId, Start = w.Start + offset, End = w.End + offset };
+                    _d._walls.Add(copy);
+                    return copy.Id;
+                }
+                case Stair st:
+                {
+                    var copy = st with { Id = NewId("E"), LevelId = levelId, Start = st.Start + offset };
+                    _d._stairs.Add(copy);
+                    return copy.Id;
+                }
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Vuelve a colocar una copia ya creada: el original desplazado <paramref name="offset"/>.</summary>
+        public void MoveCopy(string copyId, object original, Point2 offset)
+        {
+            switch (original)
+            {
+                case PlacedFixture f when _d._fixtures.FindIndex(x => x.Id == copyId) is var i and >= 0:
+                    if (PlaceFixtureCopy(f, offset, _d._fixtures[i].LevelId) is { } placed)
+                        _d._fixtures[i] = placed with { Id = copyId, ComponentId = _d._fixtures[i].ComponentId };
+                    break;
+                case Column c when _d._columns.FindIndex(x => x.Id == copyId) is var i and >= 0:
+                    _d._columns[i] = _d._columns[i] with { Center = c.Center + offset };
+                    break;
+                case Beam b when _d._beams.FindIndex(x => x.Id == copyId) is var i and >= 0:
+                    _d._beams[i] = _d._beams[i] with { Start = b.Start + offset, End = b.End + offset };
+                    break;
+                case Wall w when _d._walls.FindIndex(x => x.Id == copyId) is var i and >= 0:
+                    _d._walls[i] = _d._walls[i] with { Start = w.Start + offset, End = w.End + offset };
+                    break;
+                case Stair st when _d._stairs.FindIndex(x => x.Id == copyId) is var i and >= 0:
+                    _d._stairs[i] = _d._stairs[i] with { Start = st.Start + offset };
+                    break;
+            }
+        }
+
+        private PlacedFixture? PlaceFixtureCopy(PlacedFixture f, Point2 offset, string levelId)
+        {
+            var target = f.Position.Xy + offset;
+            if (FixtureCatalog.ByKind(f.Kind) is not { } t)
+                return f with { LevelId = levelId, Position = new Point3(target, f.Position.Z) };
+            var lvl = _d.GetLevel(f.LevelId);
+            var (ghost, _) = FixturePlacer.Locate(_d, t, levelId, target, height: f.Position.Z - lvl.Elevation);
+            return ghost;
+        }
+
+        private static string Prefix(string id) => System.Text.RegularExpressions.Regex.Replace(id, "[0-9]+$", "");
+
         public void Delete(string id)
         {
             if (_d._walls.RemoveAll(w => w.Id == id) > 0)
