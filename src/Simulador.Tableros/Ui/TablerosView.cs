@@ -5,8 +5,10 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Simulador.Core.Editing;
 using Simulador.Core.Modules;
 using Simulador.Electrico.Engine.Model;
+using Simulador.Shared;
 using Simulador.Tableros.Import;
 using Simulador.Tableros.Model;
 using Simulador.Tableros.Rendering;
@@ -74,7 +76,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _props.ReplaceRequested += (d, item) => { if (item is null) _ = ReplaceAsync(d); else Replace(d, item); };
         foreach (var canvas in Canvases)
         {
-            canvas.DeviceMenuRequested += d => DeviceMenu(canvas, d);
+            canvas.ItemMenuRequested += item => ItemMenu(canvas, item);
             canvas.DoubleTapped += (_, _) => { if (canvas.Selected is PanelDevice d) _ = ReplaceAsync(d); };
         }
         // Panel de la librería (izquierda): poner, cambiar el seleccionado, importar y arrastrar al tablero.
@@ -667,19 +669,45 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
     // ------------------------------------------------------------------ cambiar un aparato por otro de la librería
 
-    private void DeviceMenu(PanelCanvas canvas, PanelDevice d)
+    /// <summary>Clic derecho sobre un aparato, carril o canaleta: bloquear, cambiar por otro de la librería y borrar.</summary>
+    private void ItemMenu(PanelCanvas canvas, object item)
     {
-        var swap = new MenuItem { Header = "🔍 Cambiar por otro de la librería…" };
-        swap.Click += (_, _) => _ = ReplaceAsync(d);
+        if (item is not ILockable lockable) return;
+        var more = new List<Control>();
+        string title;
+        switch (item)
+        {
+            case PanelDevice d:
+                title = $"{d.Tag} · {(d.Reference is { Length: > 0 } rf ? rf : d.Description)}";
+                var swap = new MenuItem { Header = "🔍 Cambiar por otro de la librería…", IsEnabled = !d.LockSize };
+                if (d.LockSize) ToolTip.SetTip(swap, "Tiene el tamaño bloqueado: desbloquéalo para cambiarlo por otro modelo.");
+                swap.Click += (_, _) => _ = ReplaceAsync(d);
+                more.Add(swap);
+                break;
+            case DinRail rl:
+                title = $"Carril DIN · {rl.Length:0} mm";
+                break;
+            case Duct k:
+                title = $"{DuctModel.StyleName(k.Style)} · {(k.Model?.FullReference ?? k.SizeText)}";
+                break;
+            default:
+                return;
+        }
         var delete = new MenuItem { Header = "🗑 Borrar" };
         delete.Click += (_, _) => DeleteSelected();
-        var menu = new ContextMenu { Items = { new MenuItem { Header = $"{d.Tag} · {(d.Reference is { Length: > 0 } r ? r : d.Description)}", IsEnabled = false }, new Separator(), swap, delete } };
-        menu.Open(canvas);
+        more.Add(delete);
+        LockUi.Menu(title, [lockable], what =>
+        {
+            Commit(what);
+            canvas.Select(item, notify: false);
+            _props.Show(_doc, item);
+        }, more: more).Open(canvas);
     }
 
     /// <summary>Abre el buscador de librerías para el aparato y lo cambia por el modelo elegido.</summary>
     private async Task ReplaceAsync(PanelDevice d)
     {
+        if (d.LockSize) { _host.SetStatus(ObjectLock.Describe(d, d.Tag)); return; }
         if (TopLevel.GetTopLevel(this) is not Window owner || !_doc.Devices.Contains(d)) return;
         while (true)
         {
@@ -697,6 +725,12 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
     private void Replace(PanelDevice d, CatalogItem item)
     {
+        if (d.LockSize)
+        {
+            _host.SetStatus(ObjectLock.Describe(d, d.Tag) + " Por eso no se cambia por otro modelo.");
+            _props.Show(_doc, d);
+            return;
+        }
         var r = DeviceSwap.Replace(_doc, d, item);
         Commit(r.Warnings.Count == 0 ? r.Message : $"{r.Message}. {string.Join(" ", r.Warnings)}");
         PlaceOf(d).Canvas.Select(d, notify: false);

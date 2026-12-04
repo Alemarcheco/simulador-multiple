@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Simulador.Core.Editing;
 using Simulador.Tableros.Model;
 
 namespace Simulador.Tableros.Ui;
@@ -68,10 +69,10 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(box);
     }
 
-    private void Number(string label, double value, double min, double max, Action<double> set, double step = 1, string format = "0.#")
+    private void Number(string label, double value, double min, double max, Action<double> set, double step = 1, string format = "0.#", bool locked = false)
     {
-        Label(label);
-        var n = new NumericUpDown { Value = (decimal)value, Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format };
+        Label(label + (locked ? "  🔒" : ""));
+        var n = new NumericUpDown { Value = (decimal)value, Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format, IsEnabled = !locked };
         n.ValueChanged += (_, e) =>
         {
             if (_loading || e.NewValue is not { } v) return;
@@ -81,9 +82,9 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(n);
     }
 
-    private void Check(string label, bool value, Action<bool> set)
+    private void Check(string label, bool value, Action<bool> set, bool locked = false)
     {
-        var c = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 4, 0, 0) };
+        var c = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 4, 0, 0), IsEnabled = !locked };
         c.IsCheckedChanged += (_, _) =>
         {
             if (_loading) return;
@@ -93,10 +94,10 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(c);
     }
 
-    private void Combo(string label, string[] options, int index, Action<int> set, bool notify = true)
+    private void Combo(string label, string[] options, int index, Action<int> set, bool notify = true, bool locked = false)
     {
-        Label(label);
-        var c = new ComboBox { ItemsSource = options, SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Label(label + (locked ? "  🔒" : ""));
+        var c = new ComboBox { ItemsSource = options, SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !locked };
         c.SelectionChanged += (_, _) =>
         {
             if (_loading || c.SelectedIndex < 0) return;
@@ -106,16 +107,36 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(c);
     }
 
+    /// <summary>Casillas «Bloquear posición» y «Bloquear tamaño» (lo mismo que el clic derecho).</summary>
+    private void Locks(ILockable o)
+    {
+        var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
+        foreach (var (text, size) in new[] { ("🔒 Bloquear posición", false), ("🔒 Bloquear tamaño", true) })
+        {
+            var c = new CheckBox { Content = text, IsChecked = size ? o.LockSize : o.LockPosition, Margin = new Thickness(0, 0, 12, 0) };
+            ToolTip.SetTip(c, size ? "No deja cambiar su ancho, alto ni largo (ni cambiarlo por otro modelo)." : "No deja moverlo: ni arrastrando, ni con las flechas, ni aquí con X/Y.");
+            c.IsCheckedChanged += (_, _) =>
+            {
+                if (_loading) return;
+                if (size) o.LockSize = c.IsChecked == true; else o.LockPosition = c.IsChecked == true;
+                Changed?.Invoke(c.IsChecked == true ? (size ? "Bloquear tamaño" : "Bloquear posición") : (size ? "Desbloquear tamaño" : "Desbloquear posición"));
+            };
+            row.Children.Add(c);
+        }
+        _stack.Children.Add(row);
+    }
+
     private void ShowDevice(PanelDevice d)
     {
         var model = DeviceLibrary.Get(d.Kind);
         Title(d.Tag, model.Name);
+        if (d.Location != DeviceLocation.Field) Locks(d);
         Text("Designación", d.Tag, v => d.Tag = v.Trim());
         Text("Descripción", d.Description, v => d.Description = v);
         Text("Referencia del fabricante", d.Reference, v => d.Reference = v, "Marca y código de catálogo");
         if (d.Location != DeviceLocation.Field)
         {
-            var swap = new Button { Content = "🔍 Cambiar por otro de la librería…", Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var swap = new Button { Content = "🔍 Cambiar por otro de la librería…", Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !d.LockSize };
             ToolTip.SetTip(swap, "Busca en todas las librerías (las de serie, las importadas .edz y STEP y las piezas escaneadas) el aparato que se usó de verdad. "
                                  + "Se queda en el mismo sitio, con la misma designación, bornes y cables. También con clic derecho o doble clic sobre el aparato.");
             swap.Click += (_, _) => ReplaceRequested?.Invoke(d, null);
@@ -128,7 +149,7 @@ internal sealed class PropertiesPanel : ScrollViewer
             var current = ManufacturerCatalog.Find(d.Reference);
             Combo("Modelo de la librería de fabricante", items.Select(i => i.Display).Prepend("— Genérico (medidas típicas) —").ToArray(),
                 current is null ? 0 : items.IndexOf(current) + 1,
-                i => { if (i > 0) ReplaceRequested?.Invoke(d, items[i - 1]); }, notify: false);
+                i => { if (i > 0) ReplaceRequested?.Invoke(d, items[i - 1]); }, notify: false, locked: d.LockSize);
             if (current is not null)
                 _stack.Children.Add(new TextBlock
                 {
@@ -147,7 +168,7 @@ internal sealed class PropertiesPanel : ScrollViewer
             var before = d.Location;
             d.Location = places[i];
             if (before != d.Location && DeviceLibrary.IsEnclosureAccessory(d.Kind)) PlaceRequested?.Invoke(d);
-        });
+        }, locked: d.LockPosition);
         if (d.Kind == "ventilador")
             Number("Caudal de aire (m³/h)", d.AirFlow, 0, 5000, v => d.AirFlow = v, 5);
         if (d.Location.IsWall())
@@ -161,11 +182,11 @@ internal sealed class PropertiesPanel : ScrollViewer
             _stack.Children.Add(new TextBlock { Text = "Va fuera del tablero: se conecta por la regleta y su cable de campo.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 });
             return;
         }
-        Number("X (mm)", d.X, -2000, 4000, v => d.X = v, 1);
-        Number("Y (mm)", d.Y, -2000, 4000, v => d.Y = v, 1);
-        Number("Ancho (mm)", d.Width, 5, 2000, v => d.Width = v, 0.5);
-        Number("Alto (mm)", d.Height, 5, 2000, v => d.Height = v, 1);
-        Number("Fondo (mm)", d.Depth, 5, 1000, v => d.Depth = v, 1);
+        Number("X (mm)", d.X, -2000, 4000, v => d.X = v, 1, locked: d.LockPosition);
+        Number("Y (mm)", d.Y, -2000, 4000, v => d.Y = v, 1, locked: d.LockPosition);
+        Number("Ancho (mm)", d.Width, 5, 2000, v => d.Width = v, 0.5, locked: d.LockSize);
+        Number("Alto (mm)", d.Height, 5, 2000, v => d.Height = v, 1, locked: d.LockSize);
+        Number("Fondo (mm)", d.Depth, 5, 1000, v => d.Depth = v, 1, locked: d.LockSize);
         Number("Calor disipado (W)", d.HeatW, 0, 5000, v => d.HeatW = v, 0.5);
         if (d.Location == DeviceLocation.Plate) Check("Se monta en carril DIN", d.OnRail, v => d.OnRail = v);
         if (d.Terminals.Count > 0)
@@ -185,15 +206,17 @@ internal sealed class PropertiesPanel : ScrollViewer
     private void ShowRail(DinRail r)
     {
         Title("Carril DIN 35 mm", "Carril simétrico perforado de 35 × 7,5 mm.");
-        Number("X (mm)", r.X, -500, 3000, v => r.X = v, 5);
-        Number("Y (mm)", r.Y, -500, 3000, v => r.Y = v, 5);
-        Number("Largo (mm)", r.Length, 20, 3000, v => r.Length = v, 5);
+        Locks(r);
+        Number("X (mm)", r.X, -500, 3000, v => r.X = v, 5, locked: r.LockPosition);
+        Number("Y (mm)", r.Y, -500, 3000, v => r.Y = v, 5, locked: r.LockPosition);
+        Number("Largo (mm)", r.Length, 20, 3000, v => r.Length = v, 5, locked: r.LockSize);
     }
 
     private void ShowDuct(Duct k)
     {
         var model = k.Model;
         Title(DuctModel.StyleName(k.Style), (model is null ? "" : model.FullReference + " · ") + (k.Vertical ? "Vertical" : "Horizontal"));
+        Locks(k);
         var models = DuctCatalog.All.ToList();
         Combo("Modelo de fabricante", models.Select(m => m.Display).Prepend("— Genérica gris (medidas típicas) —").ToArray(),
             model is null ? 0 : models.IndexOf(model) + 1,
@@ -201,21 +224,21 @@ internal sealed class PropertiesPanel : ScrollViewer
             {
                 if (i > 0) models[i - 1].ApplyTo(k);
                 else { k.Reference = null; k.Color = null; k.Style = DuctStyle.Ranurada; }
-            });
+            }, locked: k.LockSize);
         if (model is not null)
             _stack.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
                 Text = model.Verified ? $"Medidas de {model.Source}." : $"{model.Source}.",
             });
-        Number("X (mm)", k.X, -500, 3000, v => k.X = v, 5);
-        Number("Y (mm)", k.Y, -500, 3000, v => k.Y = v, 5);
-        Number("Largo (mm)", k.Length, 20, 3000, v => k.Length = v, 5);
+        Number("X (mm)", k.X, -500, 3000, v => k.X = v, 5, locked: k.LockPosition);
+        Number("Y (mm)", k.Y, -500, 3000, v => k.Y = v, 5, locked: k.LockPosition);
+        Number("Largo (mm)", k.Length, 20, 3000, v => k.Length = v, 5, locked: k.LockSize);
         if (model is null)
             Combo("Ancho × alto", DuctSizes.Select(s => $"{s.W:0} × {s.D:0} mm").ToArray(),
                 Math.Max(0, Array.FindIndex(DuctSizes, s => s.W == k.Width && s.D == k.Depth)),
-                i => (k.Width, k.Depth) = DuctSizes[i]);
-        Check("Vertical", k.Vertical, v => k.Vertical = v);
+                i => (k.Width, k.Depth) = DuctSizes[i], locked: k.LockSize);
+        Check("Vertical", k.Vertical, v => k.Vertical = v, locked: k.LockSize || k.LockPosition);
     }
 
     public static readonly (double W, double D)[] DuctSizes = [(25, 40), (25, 60), (40, 40), (40, 60), (40, 80), (60, 60), (60, 80), (80, 80), (100, 80)];

@@ -302,6 +302,7 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
     private void RotateSelected()
     {
         if (_canvas.Selected is null || _sim is not null) return;
+        if (_canvas.Selected.LockPosition) { _host.SetStatus($"{_canvas.Selected.Tag} está bloqueado: no se gira. Clic derecho › Bloquear posición para soltarlo."); return; }
         _canvas.Selected.Rotation = (_canvas.Selected.Rotation + 1) % 4;
         _dirty = true;
         _canvas.InvalidateVisual();

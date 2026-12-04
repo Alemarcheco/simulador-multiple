@@ -10,6 +10,8 @@ using Simulador.Electrico.Engine.Model;
 using Simulador.Electrico.Engine.Sim;
 using static Simulador.Electrico.Editor.SymbolPainter;
 using Vector = Avalonia.Vector;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Electrico.Editor;
 
@@ -466,6 +468,11 @@ internal sealed class SchematicCanvas : Control
                 dc.DrawRectangle(null, new Pen(Select, 1.2, new DashStyle([4, 3], 0)),
                     new Rect(ToPx(b.X0 - 0.3, b.Y0 - 0.3), ToPx(b.X1 + 0.3, b.Y1 + 0.3)));
             }
+            if (e.LockPosition && Sim is null)
+            {
+                var b = Layout.WorldBounds(e, t);
+                LockUi.DrawBadge(dc, ToPx(b.X1 + 0.3, b.Y0 - 0.9), e, 10);
+            }
         }
 
         // Borne bajo el ratón y cable en curso.
@@ -646,6 +653,18 @@ internal sealed class SchematicCanvas : Control
 
         if (props.IsRightButtonPressed)
         {
+            // Clic derecho sobre un símbolo (sin estar colocando ni cableando): menú para bloquearlo.
+            if (_placing is null && _wireStart is null && HitElement(_mouse) is { } target)
+            {
+                SelectElement(target);
+                LockUi.Menu(string.IsNullOrWhiteSpace(target.Tag) ? target.Type : target.Tag, [target], what =>
+                {
+                    Modified?.Invoke();
+                    Hint?.Invoke(what);
+                    InvalidateVisual();
+                }, hasSize: false).Open(this);
+                return;
+            }
             if (_placing is not null) { Placing = null; Hint?.Invoke("Listo."); }
             _wireStart = null;
             InvalidateVisual();
@@ -697,6 +716,11 @@ internal sealed class SchematicCanvas : Control
         if (HitElement(_mouse) is { } hit)
         {
             SelectElement(hit);
+            if (hit.LockPosition)
+            {
+                Hint?.Invoke(ObjectLock.Describe(hit, string.IsNullOrWhiteSpace(hit.Tag) ? "El símbolo" : hit.Tag));
+                return;
+            }
             var (gx, gy) = ToGrid(_mouse);
             _drag = hit;
             _dragOffset = (gx - hit.X, gy - hit.Y);
@@ -766,6 +790,9 @@ internal sealed class SchematicCanvas : Control
                 break;
             case Key.Delete or Key.Back:
                 DeleteSelection();
+                break;
+            case Key.R when Selected is { LockPosition: true }:
+                Hint?.Invoke(ObjectLock.Describe(Selected, Selected.Tag));
                 break;
             case Key.R when Selected is not null:
                 Selected.Rotation = (Selected.Rotation + 1) % 4;
@@ -846,6 +873,8 @@ internal sealed class SchematicCanvas : Control
         Rotation = e.Rotation,
         Params = new Dictionary<string, double>(e.Params),
         Texts = new Dictionary<string, string>(e.Texts),
+        LockPosition = e.LockPosition,
+        LockSize = e.LockSize,
     };
 
     private void SelectElement(PlacedElement? e)

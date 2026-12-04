@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Simulador.Core.Editing;
 
 namespace Simulador.Electrico.Engine.Model;
 
@@ -32,7 +33,7 @@ public sealed class Schematic
 }
 
 /// <summary>Un símbolo colocado en el esquema.</summary>
-public sealed class PlacedElement
+public sealed class PlacedElement : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>Tipo del catálogo, p. ej. "bobina_contactor".</summary>
@@ -50,6 +51,10 @@ public sealed class PlacedElement
     public Dictionary<string, double> Params { get; set; } = [];
     /// <summary>Textos libres: numeración de bornes, rótulo, referencia de fabricante.</summary>
     public Dictionary<string, string> Texts { get; set; } = [];
+    /// <summary>Bloqueado con clic derecho: no se mueve ni gira.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Los símbolos tienen tamaño fijo; se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     public double Param(Catalog.ElementType type, string key) =>
         Params.TryGetValue(key, out var v) ? v : type.Default(key);

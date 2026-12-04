@@ -15,8 +15,9 @@ internal static class LockUi
     /// Opciones de bloqueo para el menú de clic derecho de <paramref name="items"/>.
     /// <paramref name="applied"/> recibe el texto del cambio (para deshacer y la barra de estado).
     /// Sin <paramref name="hasSize"/> (símbolos de tamaño fijo) solo se ofrece bloquear la posición.
+    /// <paramref name="before"/> se llama justo antes del cambio (para guardar el punto de deshacer).
     /// </summary>
-    public static IEnumerable<Control> MenuItems(IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true)
+    public static IEnumerable<Control> MenuItems(IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true, Action? before = null)
     {
         if (items.Count == 0) yield break;
         MenuItem Item(string header, LockCommand command, bool? check = null, string? tip = null)
@@ -28,7 +29,11 @@ internal static class LockUi
                 mi.IsChecked = c;
             }
             if (tip is not null) ToolTip.SetTip(mi, tip);
-            mi.Click += (_, _) => applied(ObjectLock.Apply(items, command));
+            mi.Click += (_, _) =>
+            {
+                before?.Invoke();
+                applied(ObjectLock.Apply(items, command));
+            };
             return mi;
         }
         var pos = items.All(i => i.LockPosition);
@@ -48,20 +53,20 @@ internal static class LockUi
     }
 
     /// <summary>Submenú «🔒 Bloquear» con las opciones, para menús que ya tienen otras.</summary>
-    public static MenuItem SubMenu(IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true)
+    public static MenuItem SubMenu(IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true, Action? before = null)
     {
         var sub = new MenuItem { Header = items.Any(i => i.IsLocked()) ? "🔒 Bloqueo" : "🔒 Bloquear" };
-        foreach (var c in MenuItems(items, applied, hasSize)) sub.Items.Add(c);
+        foreach (var c in MenuItems(items, applied, hasSize, before)) sub.Items.Add(c);
         return sub;
     }
 
     /// <summary>Menú de clic derecho con un título (no se puede pulsar) y las opciones de bloqueo.</summary>
-    public static ContextMenu Menu(string title, IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true, IEnumerable<Control>? more = null)
+    public static ContextMenu Menu(string title, IReadOnlyCollection<ILockable> items, Action<string> applied, bool hasSize = true, IEnumerable<Control>? more = null, Action? before = null)
     {
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { Header = title, IsEnabled = false });
         menu.Items.Add(new Separator());
-        foreach (var c in MenuItems(items, applied, hasSize)) menu.Items.Add(c);
+        foreach (var c in MenuItems(items, applied, hasSize, before)) menu.Items.Add(c);
         if (more is not null)
         {
             var list = more.ToList();
