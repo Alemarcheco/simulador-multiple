@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Hidraulica.Neumatica.Ui;
 
@@ -99,6 +101,11 @@ public sealed class PneumaticCanvas : Control
 
         for (int i = 0; i < _circuit.Tubes.Count; i++) DrawTube(ctx, _circuit.Tubes[i], i);
         foreach (var c in _circuit.Components) DrawComponent(ctx, c);
+        foreach (var c in _circuit.Components.Where(x => x.LockPosition && _sim is null))
+        {
+            var b = RotatedBounds(c, LocalBounds(c));
+            LockUi.DrawBadge(ctx, new Point(b.Right + 14, b.Top - 14), c, 10);
+        }
 
         if (_tubeStart is { } start && _circuit.Find(start.Comp) is { } sc)
         {
@@ -551,6 +558,18 @@ public sealed class PneumaticCanvas : Control
         var props = e.GetCurrentPoint(this).Properties;
         if (props.IsRightButtonPressed)
         {
+            // Clic derecho sobre un componente (con la herramienta de seleccionar): menú para bloquearlo.
+            if (_sim is null && !DesignLocked && Tool == PneuTool.Select && _tubeStart is null && HitTest(pos) is PneumaticComponent target)
+            {
+                Selected = target;
+                LockUi.Menu($"{target.Id} · {target.TypeName}", [target], what =>
+                {
+                    DesignChanged?.Invoke(this, EventArgs.Empty);
+                    Hint?.Invoke(this, what);
+                    InvalidateVisual();
+                }, hasSize: false).Open(this);
+                return;
+            }
             if (_tubeStart is not null) CancelTube(); else { Tool = PneuTool.Select; Hint?.Invoke(this, "Herramienta: seleccionar"); }
             return;
         }
@@ -564,7 +583,8 @@ public sealed class PneumaticCanvas : Control
             {
                 var hit = HitTest(pos);
                 Selected = hit;
-                if (hit is PneumaticComponent c) { _dragging = c; _dragOffset = new Point(c.X - pos.X, c.Y - pos.Y); e.Pointer.Capture(this); }
+                if (hit is PneumaticComponent { LockPosition: true } lc) Hint?.Invoke(this, ObjectLock.Describe(lc, lc.Id));
+                else if (hit is PneumaticComponent c) { _dragging = c; _dragOffset = new Point(c.X - pos.X, c.Y - pos.Y); e.Pointer.Capture(this); }
                 break;
             }
             case PneuTool.Delete:
@@ -650,6 +670,7 @@ public sealed class PneumaticCanvas : Control
     public void RotateSelected()
     {
         if (_selected is not PneumaticComponent c || DesignLocked) return;
+        if (c.LockPosition) { Hint?.Invoke(this, ObjectLock.Describe(c, c.Id)); return; }
         c.Rotation = (c.Rotation + 90) % 360;
         DesignChanged?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();
