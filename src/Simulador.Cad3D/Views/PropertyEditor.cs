@@ -16,6 +16,9 @@ internal sealed class PropertyEditor : ScrollViewer
     /// <summary>Se lanza cuando el usuario cambia un valor.</summary>
     public event Action? Changed;
 
+    /// <summary>Paso de las flechas de posición (mm): el de la rejilla del plano de trabajo.</summary>
+    public double PositionStep { get; set; } = 10;
+
     /// <summary>Se lanza cuando cambia el nombre (para refrescar las listas).</summary>
     public event Action? Renamed;
 
@@ -159,7 +162,7 @@ internal sealed class PropertyEditor : ScrollViewer
 
         if (modifier) return;
         Header("Posición (mm)");
-        VecEditor(f.Position, v => { f.Position = v; Changed?.Invoke(); }, 1);
+        VecEditor(f.Position, v => { f.Position = v; Changed?.Invoke(); }, PositionStep);
         Header("Rotación (grados)");
         VecEditor(f.Rotation, v => { f.Rotation = v; Changed?.Invoke(); }, 15);
     }

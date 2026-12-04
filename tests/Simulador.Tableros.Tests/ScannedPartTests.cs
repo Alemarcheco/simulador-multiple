@@ -9,6 +9,7 @@ using Simulador.Tableros.Rendering;
 namespace Simulador.Tableros.Tests;
 
 /// <summary>Piezas escaneadas que Diseño 3D guarda como aparato (.edz) y que se usan en el tablero.</summary>
+[Collection("Catalogo")]
 public class ScannedPartTests
 {
     /// <summary>Caja de 30 × 50 × 70 mm con la mitad de abajo roja (Z del módulo 3D arriba).</summary>

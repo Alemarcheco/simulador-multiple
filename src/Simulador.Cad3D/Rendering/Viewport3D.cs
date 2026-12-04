@@ -10,6 +10,15 @@ namespace Simulador.Cad3D.Rendering;
 /// <param name="TriangleColors">Color de cada triángulo (ARGB), p. ej. el de la textura de un escaneo; null = todo <paramref name="Color"/>.</param>
 public sealed record RenderItem(Mesh Mesh, Color Color, bool Overlay = false, IReadOnlyList<uint>? TriangleColors = null);
 
+/// <summary>Rejilla del plano de trabajo: medio ancho y medio fondo (mm, centrada en el origen), paso y cada cuántas líneas una marcada.</summary>
+public sealed record GridSpec(double HalfX, double HalfY, double Step, int MajorEvery)
+{
+    public static readonly GridSpec Default = new(110, 110, 10, 5);
+
+    /// <summary>Largo de las flechas de los ejes, proporcional al plano.</summary>
+    public double AxisLength => Math.Max(5, Math.Min(HalfX, HalfY) * 0.3);
+}
+
 /// <summary>
 /// Visor 3D por software (sin dependencias nativas): cámara orbital, sombreado plano y orden por profundidad.
 /// Ratón: izquierdo gira, derecho o central desplaza, rueda acerca. Suficiente para piezas de miles de triángulos;
@@ -19,10 +28,13 @@ public sealed class Viewport3D : Control
 {
     private IReadOnlyList<RenderItem> _items = Array.Empty<RenderItem>();
     private readonly OrbitCamera _camera;
+    private GridSpec _grid = GridSpec.Default;
 
     public static readonly IBrush Background = new ImmutableSolidColorBrush(Color.FromRgb(0x23, 0x27, 0x2E));
     private static readonly IPen GridPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), 1);
     private static readonly IPen GridPenMajor = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF)), 1);
+    private static readonly IPen GridPenEdge = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0xE0, 0xF2, 0xC1, 0x4E)), 2);
+    private static readonly IBrush PlaneFill = new ImmutableSolidColorBrush(Color.FromArgb(0x30, 0x7F, 0xA8, 0xD8));
 
     public Viewport3D(OrbitCamera camera)
     {
@@ -34,6 +46,12 @@ public sealed class Viewport3D : Control
     public void SetItems(IReadOnlyList<RenderItem> items)
     {
         _items = items;
+        InvalidateVisual();
+    }
+
+    public void SetGrid(GridSpec grid)
+    {
+        _grid = grid;
         InvalidateVisual();
     }
 
@@ -54,7 +72,7 @@ public sealed class Viewport3D : Control
             return (new Point(cx + focal * d.Dot(right) / z, cy - focal * d.Dot(up) / z), z);
         }
 
-        DrawGrid(ctx, Project);
+        DrawGrid(ctx, Project, _grid);
 
         var light = (-forward + up * 0.5 + right * 0.3).Normalized();
         var opaque = new List<(double Depth, Point A, Point B, Point C, Color Color)>();
@@ -82,7 +100,7 @@ public sealed class Viewport3D : Control
         }
         DrawTriangles(ctx, opaque);
         DrawTriangles(ctx, overlay);
-        DrawAxes(ctx, Project);
+        DrawAxes(ctx, Project, _grid.AxisLength);
     }
 
     private static void DrawTriangles(DrawingContext ctx, List<(double Depth, Point A, Point B, Point C, Color Color)> tris)
@@ -112,22 +130,46 @@ public sealed class Viewport3D : Control
         }
     }
 
-    private static void DrawGrid(DrawingContext ctx, Func<Vec3, (Point P, double Depth)?> project)
+    private static void DrawGrid(DrawingContext ctx, Func<Vec3, (Point P, double Depth)?> project, GridSpec g)
     {
-        const int half = 100, step = 10;
-        for (int v = -half; v <= half; v += step)
+        // Fondo del plano (un poco azulado) para que se vea como un tablero.
+        var c = new[] { new Vec3(-g.HalfX, -g.HalfY, 0), new Vec3(g.HalfX, -g.HalfY, 0), new Vec3(g.HalfX, g.HalfY, 0), new Vec3(-g.HalfX, g.HalfY, 0) }
+            .Select(project).ToList();
+        if (c.All(p => p is not null))
         {
-            var pen = v % 50 == 0 ? GridPenMajor : GridPen;
-            Line(ctx, project, new Vec3(v, -half, 0), new Vec3(v, half, 0), pen);
-            Line(ctx, project, new Vec3(-half, v, 0), new Vec3(half, v, 0), pen);
+            var geo = new StreamGeometry();
+            using (var gc = geo.Open())
+            {
+                gc.BeginFigure(c[0]!.Value.P, true);
+                for (int i = 1; i < 4; i++) gc.LineTo(c[i]!.Value.P);
+                gc.EndFigure(true);
+            }
+            ctx.DrawGeometry(PlaneFill, null, geo);
         }
+        foreach (var (a, b, major) in GridLines(g))
+            Line(ctx, project, a, b, major ? GridPenMajor : GridPen);
+        Line(ctx, project, new Vec3(-g.HalfX, -g.HalfY, 0), new Vec3(g.HalfX, -g.HalfY, 0), GridPenEdge);
+        Line(ctx, project, new Vec3(g.HalfX, -g.HalfY, 0), new Vec3(g.HalfX, g.HalfY, 0), GridPenEdge);
+        Line(ctx, project, new Vec3(g.HalfX, g.HalfY, 0), new Vec3(-g.HalfX, g.HalfY, 0), GridPenEdge);
+        Line(ctx, project, new Vec3(-g.HalfX, g.HalfY, 0), new Vec3(-g.HalfX, -g.HalfY, 0), GridPenEdge);
     }
 
-    private static void DrawAxes(DrawingContext ctx, Func<Vec3, (Point P, double Depth)?> project)
+    /// <summary>Líneas de la rejilla, desde el origen hacia fuera (así el origen siempre cae en una línea).</summary>
+    internal static IEnumerable<(Vec3 A, Vec3 B, bool Major)> GridLines(GridSpec g)
     {
-        Line(ctx, project, Vec3.Zero, new Vec3(30, 0, 0), new ImmutablePen(Brushes.IndianRed.ToImmutable(), 2));
-        Line(ctx, project, Vec3.Zero, new Vec3(0, 30, 0), new ImmutablePen(Brushes.LimeGreen.ToImmutable(), 2));
-        Line(ctx, project, Vec3.Zero, new Vec3(0, 0, 30), new ImmutablePen(Brushes.DodgerBlue.ToImmutable(), 2));
+        double step = Math.Max(0.01, g.Step);
+        int nx = (int)Math.Floor(g.HalfX / step + 1e-9), ny = (int)Math.Floor(g.HalfY / step + 1e-9);
+        for (int i = -nx; i <= nx; i++)
+            yield return (new Vec3(i * step, -g.HalfY, 0), new Vec3(i * step, g.HalfY, 0), i % g.MajorEvery == 0);
+        for (int j = -ny; j <= ny; j++)
+            yield return (new Vec3(-g.HalfX, j * step, 0), new Vec3(g.HalfX, j * step, 0), j % g.MajorEvery == 0);
+    }
+
+    private static void DrawAxes(DrawingContext ctx, Func<Vec3, (Point P, double Depth)?> project, double len)
+    {
+        Line(ctx, project, Vec3.Zero, new Vec3(len, 0, 0), new ImmutablePen(Brushes.IndianRed.ToImmutable(), 2));
+        Line(ctx, project, Vec3.Zero, new Vec3(0, len, 0), new ImmutablePen(Brushes.LimeGreen.ToImmutable(), 2));
+        Line(ctx, project, Vec3.Zero, new Vec3(0, 0, len), new ImmutablePen(Brushes.DodgerBlue.ToImmutable(), 2));
     }
 
     private static void Line(DrawingContext ctx, Func<Vec3, (Point P, double Depth)?> project, Vec3 a, Vec3 b, IPen pen)

@@ -149,6 +149,8 @@ public static class ManufacturerCatalog
         d.OnRail = item.OnRail;
         if (item.Kind == "regleta" && d.Terminals.Count > 0)
             d.Width = Math.Max(item.Width, d.Terminals.Count / 2 * item.Width + 10);
+        // Si el usuario ya giró antes un aparato de esta referencia, sale con ese mismo giro.
+        DeviceOrientation.ApplyRemembered(d);
     }
 
     private static string Normalize(string s) => new(s.ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());

@@ -272,6 +272,18 @@ public sealed class PanelDevice
     /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
     public double AirFlow { get; set; }
 
+    /// <summary>
+    /// Giro del modelo 3D en grados alrededor de X (a lo ancho), Y (hacia fuera de la placa) y Z (vertical), en ese
+    /// orden. Sirve para los modelos de fabricante que vienen con otra cara contra la placa. Ancho, alto y fondo son
+    /// los del modelo ya girado.
+    /// </summary>
+    public double RotX { get; set; }
+    public double RotY { get; set; }
+    public double RotZ { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRotated => RotX % 360 != 0 || RotY % 360 != 0 || RotZ % 360 != 0;
+
     public DeviceTerminal? Terminal(string label) =>
         Terminals.FirstOrDefault(t => t.Label == label) ?? Terminals.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));
 
