@@ -47,6 +47,16 @@ Ten en cuenta:
 
 Los aparatos con algún problema (solapados, fuera de la placa, tapando una canaleta…) se marcan con un recuadro rojo discontinuo.
 
+### Largo y esquinas de las canaletas
+<!-- palabras: canaleta, largo, alargar, acortar, estirar, punta, esquina, union, 90, inglete, diagonal, 45, corte recto, tapa -->
+- **Cambiar el largo con el ratón**: haz clic en una canaleta y arrastra uno de los **cuadritos azules** de sus puntas. Va de 5 en 5 mm y se pega a los bordes de las otras canaletas para que las esquinas casen justas. También puedes escribir el **Largo** en Propiedades.
+- **Esquinas**: cuando dos canaletas se unen a 90° (una horizontal y una vertical que acaban en el mismo sitio), Propiedades › **Esquinas** deja elegir para cada esquina:
+  - **Corte de la canaleta**: *en diagonal (inglete a 45°)*, *recto, sigue la horizontal* o *recto, sigue la vertical*. El largo de las dos canaletas se ajusta solo, así la lista de materiales da el largo que hay que cortar.
+  - **Corte de la tapa**: *en diagonal* o *recto*, aparte del de la canaleta (por ejemplo, canaleta recta y tapa a inglete).
+- `Todas en diagonal` y `Todas rectas` cambian de una vez todas las esquinas de la cara.
+- En la placa la diagonal se ve en el contorno; si la tapa va cortada distinto que la canaleta, su corte se marca con una línea discontinua. En la **Vista 3D** se ven los dos cortes (quita las **Tapas de canaleta** para ver el de la canaleta).
+- Las uniones en **T** (una canaleta que llega al costado de otra) siempre van rectas.
+
 ## Puerta
 <!-- contexto: Puerta -->
 <!-- palabras: puerta, pulsador, seta, piloto, selector, instrumento, mando, frente, 22 mm -->

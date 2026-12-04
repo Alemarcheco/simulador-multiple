@@ -28,6 +28,8 @@ internal sealed class PanelCanvas : Control
     private Point? _rightPress;
     private (object Item, double Dx, double Dy, double X0, double Y0)? _drag;
     private bool _moved;
+    /// <summary>Punta de canaleta que se está arrastrando para cambiar su largo.</summary>
+    private (Duct Duct, bool AtEnd)? _endDrag;
 
     public object? Selected { get; private set; }
     public bool ShowWires { get; set; } = true;
@@ -268,37 +270,7 @@ internal sealed class PanelCanvas : Control
                 for (var x = r.X + 10; x < r.X + r.Length - 15; x += 25)
                     ctx.FillRectangle(Brushes.DimGray, R(x, r.Y + 15, 12, 5));
         }
-        foreach (var k in _doc.DuctsOf(Rear))
-        {
-            var rect = R(k.X, k.Y, k.W, k.H);
-            var tray = k.Style is DuctStyle.BandejaRejilla or DuctStyle.BandejaPerforada;
-            var slotPen = k.Color is { } sc ? new Pen(Brush(AccessoryMeshes.Shade(sc, 0.6)), 1) : DuctSlot;
-            ctx.DrawRectangle(k.Color is { } kc ? Brush(kc) : DuctFill, Selected == k ? SelectPen : Thin, rect);
-            if (tray)
-            {
-                // Bandeja: varillas transversales (rejilla) o agujeros (perforada), sin ranuras de dedos.
-                var pen = new Pen(Brush(0xFF6E757C), k.Style == DuctStyle.BandejaRejilla ? 1.5 : 3);
-                for (var a = 25.0; a < k.Length; a += k.Style == DuctStyle.BandejaRejilla ? 50 : 25)
-                    if (k.Vertical) ctx.DrawLine(pen, ToPx(k.X + 3, k.Y + a), ToPx(k.X + k.Width - 3, k.Y + a));
-                    else ctx.DrawLine(pen, ToPx(k.X + a, k.Y + 3), ToPx(k.X + a, k.Y + k.Width - 3));
-            }
-            // Ranuras de la canaleta.
-            else if (_scale > 0.4 && k.Style != DuctStyle.Cerrada)
-            {
-                if (k.Vertical)
-                    for (var y = k.Y + 8; y < k.Y + k.Length - 4; y += 12)
-                    {
-                        ctx.DrawLine(slotPen, ToPx(k.X + 3, y), ToPx(k.X + 10, y));
-                        ctx.DrawLine(slotPen, ToPx(k.X + k.Width - 10, y), ToPx(k.X + k.Width - 3, y));
-                    }
-                else
-                    for (var x = k.X + 8; x < k.X + k.Length - 4; x += 12)
-                    {
-                        ctx.DrawLine(slotPen, ToPx(x, k.Y + 3), ToPx(x, k.Y + 10));
-                        ctx.DrawLine(slotPen, ToPx(x, k.Y + k.Width - 10), ToPx(x, k.Y + k.Width - 3));
-                    }
-            }
-        }
+        foreach (var k in _doc.DuctsOf(Rear)) DrawDuct(ctx, k);
 
         foreach (var d in _doc.PlateOf(Rear)) DrawDevice(ctx, d);
 
@@ -314,6 +286,8 @@ internal sealed class PanelCanvas : Control
                 for (var i = 0; i + 1 < pts.Count; i++)
                     ctx.DrawLine(pen, ToPx(pts[i].X, pts[i].Y), ToPx(pts[i + 1].X, pts[i + 1].Y));
             }
+        // Tiradores de la canaleta elegida, por encima de todo para poder cogerlos.
+        if (Selected is Duct selDuct && _doc.Ducts.Contains(selDuct) && selDuct.Rear == Rear) DrawDuctHandles(ctx, selDuct);
     }
 
     private void RenderDoor(DrawingContext ctx)
@@ -534,6 +508,121 @@ internal sealed class PanelCanvas : Control
         ctx.DrawText(ft, center ? new Point(at.X - ft.Width / 2, at.Y) : at);
     }
 
+    private StreamGeometry Polygon((double X, double Y)[] pts)
+    {
+        var g = new StreamGeometry();
+        using var c = g.Open();
+        c.BeginFigure(ToPx(pts[0].X, pts[0].Y), true);
+        foreach (var p in pts.Skip(1)) c.LineTo(ToPx(p.X, p.Y));
+        c.EndFigure(true);
+        return g;
+    }
+
+    /// <summary>
+    /// Canaleta vista de frente, con sus puntas cortadas en recto o en diagonal según la esquina. Si la tapa va
+    /// cortada distinto que la canaleta, su corte se marca con una línea discontinua.
+    /// </summary>
+    private void DrawDuct(DrawingContext ctx, Duct k)
+    {
+        var body = DuctJoints.Outline(_doc, k);
+        var geo = Polygon(body);
+        var tray = k.Style is DuctStyle.BandejaRejilla or DuctStyle.BandejaPerforada;
+        var slotPen = k.Color is { } sc ? new Pen(Brush(AccessoryMeshes.Shade(sc, 0.6)), 1) : DuctSlot;
+        ctx.DrawGeometry(k.Color is { } kc ? Brush(kc) : DuctFill, null, geo);
+        var shape = DuctJoints.Shape(_doc, k, false);
+        double a0 = Math.Min(shape.S0, shape.SW), a1 = Math.Max(shape.E0, shape.EW), w = k.Width;
+        void Line(IPen pen, double a, double b, double a2, double b2)
+        {
+            if (k.Vertical) ctx.DrawLine(pen, ToPx(k.X + b, k.Y + a), ToPx(k.X + b2, k.Y + a2));
+            else ctx.DrawLine(pen, ToPx(k.X + a, k.Y + b), ToPx(k.X + a2, k.Y + b2));
+        }
+        using (ctx.PushGeometryClip(geo))
+        {
+            if (tray)
+            {
+                // Bandeja: varillas transversales (rejilla) o agujeros (perforada), sin ranuras de dedos.
+                var pen = new Pen(Brush(0xFF6E757C), k.Style == DuctStyle.BandejaRejilla ? 1.5 : 3);
+                for (var a = a0 + 25; a < a1; a += k.Style == DuctStyle.BandejaRejilla ? 50 : 25)
+                    Line(pen, a, 3, a, w - 3);
+            }
+            // Ranuras de la canaleta.
+            else if (_scale > 0.4 && k.Style != DuctStyle.Cerrada)
+                for (var a = a0 + 8; a < a1 - 4; a += 12)
+                {
+                    Line(slotPen, a, 3, a, 10);
+                    Line(slotPen, a, w - 10, a, w - 3);
+                }
+        }
+        ctx.DrawGeometry(null, Selected == k ? SelectPen : Thin, geo);
+        // Corte de la tapa, si no coincide con el de la canaleta.
+        var cover = DuctJoints.Shape(_doc, k, true);
+        var coverPen = new Pen(Brush(0xFF2B3036), 1.5, new DashStyle([4, 3], 0));
+        if (Math.Abs(cover.S0 - shape.S0) + Math.Abs(cover.SW - shape.SW) > 0.5) Line(coverPen, cover.S0, 0, cover.SW, w);
+        if (Math.Abs(cover.E0 - shape.E0) + Math.Abs(cover.EW - shape.EW) > 0.5) Line(coverPen, cover.E0, 0, cover.EW, w);
+    }
+
+    private const double HandlePx = 9;
+
+    /// <summary>Centro (mm) del tirador de cada punta: en mitad del corte guardado.</summary>
+    private static (double X, double Y) HandleAt(Duct k, bool atEnd)
+    {
+        var a = atEnd ? k.Length : 0;
+        return k.Vertical ? (k.X + k.Width / 2, k.Y + a) : (k.X + a, k.Y + k.Width / 2);
+    }
+
+    /// <summary>Cuadritos en las dos puntas de la canaleta elegida: se arrastran para cambiar su largo.</summary>
+    private void DrawDuctHandles(DrawingContext ctx, Duct k)
+    {
+        foreach (var atEnd in new[] { false, true })
+        {
+            var (x, y) = HandleAt(k, atEnd);
+            var c = ToPx(x, y);
+            var r = new Rect(c.X - HandlePx / 2, c.Y - HandlePx / 2, HandlePx, HandlePx);
+            ctx.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x6F, 0xEB)), 2), r);
+        }
+    }
+
+    /// <summary>Punta de la canaleta elegida bajo el ratón (tirador para cambiar el largo), o null.</summary>
+    private (Duct Duct, bool AtEnd)? HandleHit(Point p)
+    {
+        if (_mode != Mode.Plate || Selected is not Duct k || k.Rear != Rear) return null;
+        foreach (var atEnd in new[] { true, false })
+        {
+            var (x, y) = HandleAt(k, atEnd);
+            var c = ToPx(x, y);
+            if (Math.Abs(p.X - c.X) <= HandlePx && Math.Abs(p.Y - c.Y) <= HandlePx) return (k, atEnd);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Nueva posición (mm a lo largo desde X/Y) de la punta que se arrastra: cada 5 mm, con imán a los bordes de las
+    /// otras canaletas y carriles que cruza, para que las esquinas casen justas.
+    /// </summary>
+    private double SnapEnd(Duct k, double a)
+    {
+        a = Math.Round(a / 5) * 5;
+        var tol = Math.Max(4, 8 / _scale);
+        var best = double.MaxValue;
+        var origin = k.Vertical ? k.Y : k.X;
+        foreach (var o in _doc.DuctsOf(Rear))
+        {
+            if (o == k || o.Vertical == k.Vertical) continue;
+            // La otra cruza la línea de esta canaleta: sus dos bordes son imanes.
+            var (lo, hi) = k.Vertical ? (o.Y, o.Y + o.Width) : (o.X, o.X + o.Width);
+            var (from, to) = k.Vertical ? (o.X, o.X + o.Length) : (o.Y, o.Y + o.Length);
+            var mid = (k.Vertical ? k.X : k.Y) + k.Width / 2;
+            if (mid < from - DuctJoints.Tolerance || mid > to + DuctJoints.Tolerance) continue;
+            foreach (var edge in new[] { lo - origin, hi - origin })
+                if (Math.Abs(edge - a) < tol && Math.Abs(edge - a) < Math.Abs(best - a)) best = edge;
+        }
+        // También la placa: no se pasa del borde.
+        var plate = (k.Vertical ? _doc.Enclosure.PlateHeight : _doc.Enclosure.PlateWidth) - origin;
+        if (Math.Abs(plate - a) < tol && Math.Abs(plate - a) < Math.Abs(best - a)) best = plate;
+        if (Math.Abs(-origin - a) < tol && Math.Abs(-origin - a) < Math.Abs(best - a)) best = -origin;
+        return best == double.MaxValue ? a : best;
+    }
+
     // ------------------------------------------------------------------ ratón y teclado
 
     private object? HitTest(double x, double y)
@@ -570,6 +659,14 @@ internal sealed class PanelCanvas : Control
             e.Pointer.Capture(this);
             return;
         }
+        if (HandleHit(pt.Position) is { } handle)
+        {
+            _endDrag = handle;
+            _moved = false;
+            e.Pointer.Capture(this);
+            Hint?.Invoke("Arrastra la punta para alargar o acortar la canaleta (cada 5 mm, con imán a los bordes de las otras canaletas).");
+            return;
+        }
         var (x, y) = ToMm(pt.Position);
         var hit = HitTest(x, y);
         Select(hit);
@@ -589,7 +686,7 @@ internal sealed class PanelCanvas : Control
                 PanelDevice d when DeviceLibrary.IsEnclosureAccessory(d.Kind) => $"{d.Tag}: {d.Description}. Arrastra para moverlo{(_mode == Mode.Faces ? "; puedes llevarlo a otra cara" : "")}.",
                 PanelDevice d => $"{d.Tag}: {d.Description}. Arrastra para moverlo; se ajusta solo al carril y a los aparatos vecinos.",
                 DinRail => "Carril DIN de 35 mm. Arrastra para moverlo; cambia su largo en Propiedades.",
-                Duct => "Canaleta. Arrastra para moverla; cambia sus medidas en Propiedades.",
+                Duct => "Canaleta. Arrastra para moverla; arrastra los cuadritos de sus puntas para cambiar el largo. El corte de las esquinas (recto o en diagonal) se elige en Propiedades.",
                 _ => "",
             });
         }
@@ -616,7 +713,25 @@ internal sealed class PanelCanvas : Control
             InvalidateVisual();
             return;
         }
-        if (_drag is not { } drag) return;
+        if (_endDrag is { } ed)
+        {
+            var (mx, my) = ToMm(p);
+            var k = ed.Duct;
+            var a = (k.Vertical ? my - k.Y : mx - k.X);
+            DuctJoints.SetEnd(k, ed.AtEnd, SnapEnd(k, a));
+            _moved = true;
+            SelectionChanged?.Invoke();
+            InvalidateVisual();
+            return;
+        }
+        if (_drag is null)
+        {
+            // Cursor de estirar sobre los tiradores de la canaleta elegida.
+            var over = HandleHit(p);
+            Cursor = over is { } h ? new Cursor(h.Duct.Vertical ? StandardCursorType.SizeNorthSouth : StandardCursorType.SizeWestEast) : Cursor.Default;
+            return;
+        }
+        var drag = _drag.Value;
         var (x, y) = ToMm(p);
         double nx = x - drag.Dx, ny = y - drag.Dy;
         switch (drag.Item)
@@ -688,6 +803,12 @@ internal sealed class PanelCanvas : Control
                     DeviceMenuRequested?.Invoke(d);
                 }
             }
+        }
+        if (_endDrag is not null)
+        {
+            if (_moved) Modified?.Invoke("Cambiar largo de canaleta");
+            _endDrag = null;
+            return;
         }
         if (_drag is { } drag && _moved)
         {
