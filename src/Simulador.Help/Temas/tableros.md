@@ -35,6 +35,18 @@ Ten en cuenta:
 - Un PDF **escaneado** (una foto del papel) también pasa por el OCR, con peor resultado cuanto peor sea la imagen.
 - Los aparatos que no reconoce quedan como «Aparato genérico» y el informe los nombra para que los revises.
 
+## Dos maneras de trabajar con el plano
+<!-- palabras: enlazar, vincular, asociar, plano, panel, tarjeta, modulo, uno a uno, acomodar, armario, elegir armario, mi panel, a mano -->
+Al terminar de leer el PDF, una ventana pregunta cómo lo quieres:
+
+1. **Montar el tablero con el plano.** Dices en qué armario: que lo elija el programa (el más pequeño en el que cabe todo), el de tu tablero actual, uno de la librería (Rittal, Eaton, Hoffman, Schneider, ABB…) o uno a medida, y si es de **doble frente**. El programa pone todo, con carriles, canaletas e hilos. Después mueves cada aparato a tu gusto: los hilos se vuelven a tender solos.
+2. **Enlazar con el tablero que tengo abierto.** Para cuando ya armaste el panel a tu manera (aparatos de la librería, tarjetas, módulos). No se mueve nada: en la ventana **Enlazar con el plano** cada aparato del plano tiene una lista para elegir **cuál es en tu tablero**. Al enlazarlo, toma la designación del plano y los bornes que le falten, y le llegan sus hilos. Sigue con su modelo y en su sitio.
+   - `✨ Enlazar los que coinciden` enlaza solos los que tienen la misma designación, o la misma referencia cuando solo hay uno de cada lado.
+   - Si en tu tablero falta un aparato, elige **Ponerlo en el tablero** (o `＋ Poner todos los que faltan`) y se coloca en el primer hueco libre.
+   - Los motores, captadores y demás aparatos de campo no se enlazan: llegan por su regleta y su cable.
+
+Lo leído del plano se guarda con el `.tablero`, así que puedes seguir enlazando otro día con `🔗 Enlazar con el plano` (barra, menú **Editar** o clic derecho en un aparato). También aparece en **Propiedades** de cada aparato: «En el plano … es…». En **Comprobaciones** se avisa de los aparatos del plano que aún no están enlazados.
+
 ## Placa de montaje
 <!-- contexto: Placa de montaje -->
 <!-- palabras: placa, mover, arrastrar, carril, din, canaleta, iman, colocar, aparato, zoom -->
@@ -136,8 +148,10 @@ Sin nada seleccionado, en Propiedades (Envolvente) elige **Fabricante del armari
 Un armario de doble frente tiene **dos placas de montaje espalda con espalda**, una que se ve desde delante y otra desde detrás, **cada una con su puerta**. Sirve para tableros grandes que no caben en una sola cara sin hacerse muy anchos.
 
 - **En un tablero ya hecho**: sin nada seleccionado, marca **Doble frente** en Propiedades (Envolvente). Se elige un armario de doble frente y los aparatos se reparten: la alimentación y las protecciones delante, y el mando, los autómatas y las regletas detrás.
-- **Al importar un plano**: usa **Archivo › Importar plano PDF en armario de doble frente…**. Con **Importar plano PDF…** el programa elige solo: pasa a doble frente cuando el plano lo dice o cuando a una sola cara el armario saldría de más de 1200 mm de ancho y con doble frente sale más estrecho.
-- **Ver y editar cada cara**: el botón `↻ Cara delantera` / `↻ Cara trasera` de la barra cambia la placa y la puerta que ves. La trasera se dibuja como la ve quien está detrás del armario. Lo que añadas (aparatos, carriles, canaletas) va a la cara que estás viendo.
+- **Sin redistribuir**: encima de la placa de montaje (y de la puerta) está la pestaña **Frontal**; pulsa `＋ Trasera` y se añade una placa trasera vacía, con sus canaletas y un carril, sin mover nada de la frontal.
+- **Al importar un plano**: en la ventana que sale después de leerlo, marca **Doble frente**. Con **Importar plano PDF…** el programa ya lo propone cuando el plano lo dice o cuando a una sola cara el armario saldría de más de 1200 mm de ancho.
+- **Ver y editar cada cara**: las pestañas **Frontal** y **Trasera** encima de la placa de montaje y de la puerta (con cuántos aparatos hay en cada una) cambian la cara que ves. La trasera se dibuja como la ve quien está detrás del armario. Lo que añadas (aparatos, carriles, canaletas) va a la cara que estás viendo.
+- **Pasar un aparato a la otra cara**: clic derecho › `↻ Pasar a la cara trasera` (o frontal), o **Cara del armario** en sus Propiedades. Se pone en el primer hueco libre de esa cara.
 - **Hilos entre caras**: pasan por el hueco entre las dos placas, por la esquina de arriba a la izquierda vista de frente. A su largo se suma medio fondo del armario más 10 cm.
 - **Vista 3D**: gira el armario para ver la placa y la puerta traseras.
 - La lista de materiales cuenta dos placas de montaje, y las comprobaciones (carriles, canaletas, choques) se hacen en cada cara por separado.
@@ -149,7 +163,7 @@ Al actualizar desde el esquema, lo nuevo se pone en el primer hueco libre del ca
 
 ## ¿Por qué no salen hilos de un aparato?
 <!-- palabras: sin hilos, no cablea, manual, añadido a mano -->
-Los hilos salen del esquema. Un aparato añadido a mano en el tablero no está en el esquema, así que no tiene conexiones: añádelo en **Instalaciones eléctricas** con la misma designación y pulsa `🔄 Actualizar desde el esquema`.
+Los hilos salen del esquema. Un aparato añadido a mano en el tablero no está en el esquema, así que no tiene conexiones: añádelo en **Instalaciones eléctricas** con la misma designación y pulsa `🔄 Actualizar desde el esquema`. Si el tablero viene de un plano PDF, enlaza el aparato con el suyo del plano (`🔗 Enlazar con el plano`).
 
 ## Librerías de fabricante
 <!-- palabras: fabricante, marca, schneider, siemens, abb, allen bradley, rockwell, woodward, 505, protech, catalogo, referencia, libreria -->

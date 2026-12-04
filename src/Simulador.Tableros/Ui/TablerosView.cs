@@ -31,9 +31,11 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private readonly ContentControl _wireTab = new(), _terminalTab = new(), _bomTab = new(), _checksTab = new();
     private readonly TextBlock _summary = new() { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ToggleButton _showWires = new() { Content = "〰 Hilos", IsChecked = true };
-    /// <summary>Armario de doble frente: qué cara se ve y edita (sin marcar, la delantera).</summary>
-    private readonly ToggleButton _rearSide = new() { Content = "↻ Cara delantera", IsVisible = false };
-    private bool Rear => _doc.Enclosure.DoubleFront && _rearSide.IsChecked == true;
+    /// <summary>Armario de doble frente: qué cara se ve y edita (false = la frontal).</summary>
+    private bool _rearView;
+    private bool Rear => _doc.Enclosure.DoubleFront && _rearView;
+    /// <summary>Pestañas «Frontal / Trasera» encima de la placa de montaje y de la puerta.</summary>
+    private readonly List<FaceTabs> _faceTabs = [];
     private readonly List<string> _history = [];
     private int _historyPos = -1;
     private PanelDocument _doc;
@@ -71,6 +73,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }
         _props.Changed += Commit;
         _props.PlaceRequested += d => AutoLayout.PlaceAccessory(_doc, d);
+        _props.PlanLinkRequested += (d, tag) => LinkDevice(d, tag);
+        _props.FaceRequested += (d, rear) => MoveToFace(d, rear);
         _props.ReplaceRequested += (d, item) => { if (item is null) _ = ReplaceAsync(d); else Replace(d, item); };
         foreach (var canvas in Canvases)
         {
@@ -119,11 +123,11 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         {
             AutoLayout.Arrange(_doc);
             PanelBuilder.SuggestFan(_doc);
-            if (!_doc.Enclosure.DoubleFront) _rearSide.IsChecked = false;
+            if (!_doc.Enclosure.DoubleFront) _rearView = false;
             _plate.Fit();
             _door.Fit();
             _faces.Fit();
-            Commit(_doc.Enclosure.DoubleFront ? "Doble frente: aparatos repartidos entre la cara delantera y la trasera (botón «↻ Cara» para cambiar)" : "Una sola cara");
+            Commit(_doc.Enclosure.DoubleFront ? "Doble frente: aparatos repartidos entre la placa frontal y la trasera (pestañas «Frontal» y «Trasera» encima de la placa)" : "Una sola cara");
         };
         _showWires.IsCheckedChanged += (_, _) => { _plate.ShowWires = _showWires.IsChecked == true; _plate.InvalidateVisual(); };
 
@@ -143,8 +147,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
         _tabs.ItemsSource = new[]
         {
-            new TabItem { Header = "Placa de montaje", Content = _plate },
-            new TabItem { Header = "Puerta", Content = _door },
+            new TabItem { Header = "Placa de montaje", Content = WithFaceTabs(_plate, "placa") },
+            new TabItem { Header = "Puerta", Content = WithFaceTabs(_door, "puerta") },
             new TabItem { Header = "Techo, suelo y laterales", Content = _faces },
             new TabItem { Header = "Vista 3D", Content = Build3DTab() },
             new TabItem { Header = "Cableado", Content = _wireTab },
@@ -205,9 +209,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             Commit("Distribuir automáticamente");
         });
         B("🔄 Actualizar desde el esquema", "Vuelve a leer el esquema abierto en Instalaciones eléctricas y añade o quita aparatos sin mover los que ya están", UpdateFromOpenSchematic);
-        bar.Children.Add(_rearSide);
-        ToolTip.SetTip(_rearSide, "Armario de doble frente: cambia entre la placa y la puerta delanteras y las traseras. Lo que añadas va a la cara que estás viendo.");
-        _rearSide.IsCheckedChanged += (_, _) => { _plate.Select(null, notify: false); _door.Select(null, notify: false); Refresh(); _plate.Fit(); _door.Fit(); };
+        B("🔗 Enlazar con el plano", "Dice, uno a uno, qué aparato del plano PDF es cada uno del tablero (tarjetas, módulos, bornes…). Les llegan sus hilos sin moverlos. Si aún no hay plano, primero lo pide.", () => _ = OpenLinkDialogAsync(null));
         bar.Children.Add(_showWires);
         ToolTip.SetTip(_showWires, "Dibuja el recorrido de los hilos por las canaletas");
         B("⤢ Ajustar", "Encuadra la vista", () => { foreach (var c in Canvases) c.Fit(); _view3d.ResetView(); });
@@ -252,7 +254,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         { ToolTip = "Monta el tablero del esquema que tienes abierto en la pestaña Instalaciones eléctricas" };
         yield return new MenuCommand("Nuevo desde un esquema .selx…", () => _ = FromSelxAsync());
         yield return new MenuCommand("Importar plano PDF…", () => _ = ImportPdfAsync(null))
-        { ToolTip = "Lee un plano eléctrico en PDF (de cualquier programa de CAD) y monta el tablero solo: aparatos, bornes, hilos, envolvente y canaletas. Si a una cara sale de más de 1200 mm de ancho, propone doble frente" };
+        {
+            ToolTip = "Lee un plano eléctrico en PDF (de cualquier programa de CAD). Después eliges: montar el tablero con el plano en el armario que digas " +
+                      "(aparatos, bornes, hilos y canaletas; luego los mueves a mano), o enlazarlo con el tablero que ya armaste, aparato por aparato",
+        };
         yield return new MenuCommand("Importar plano PDF en armario de doble frente…", () => _ = ImportPdfAsync(true))
         { ToolTip = "Igual, pero reparte los aparatos entre la placa delantera y la trasera de un armario de doble frente" };
         yield return new MenuCommand("Importar librería de fabricante (.edz, .stp, .step)…", () => _ = ImportLibraryAsync())
@@ -275,6 +280,11 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", SeparatorBefore = true };
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
+        yield return new MenuCommand("Enlazar con el plano…", () => _ = OpenLinkDialogAsync(null))
+        {
+            Menu = MenuNames.Edit,
+            ToolTip = "Dice, uno a uno, qué aparato del plano PDF es cada uno del tablero. Les llegan sus hilos sin moverlos.",
+        };
         yield return new MenuCommand("Poner prensaestopas y ventilación", () => Commit(PanelBuilder.AddEnclosureAccessories(_doc)))
         {
             Menu = MenuNames.Edit,
@@ -333,11 +343,12 @@ internal sealed class TablerosView : DockPanel, IMenuSource
 
     private void Refresh(bool resetHistory = false)
     {
+        // Tablero enlazado con un plano: los hilos del plano entre los aparatos enlazados, según dónde están ahora.
+        PlanLinker.Rewire(_doc);
         _routes = DuctRouter.Rebuild(_doc);
         var checks = PanelChecks.Run(_doc, _routes);
         var problems = checks.Where(c => c.Level != CheckLevel.Info && c.Tag is not null).Select(c => c.Tag!);
-        _rearSide.IsVisible = _doc.Enclosure.DoubleFront;
-        _rearSide.Content = Rear ? "↻ Cara trasera" : "↻ Cara delantera";
+        foreach (var t in _faceTabs) t.Update(_doc, Rear);
         _plate.Rear = _door.Rear = Rear;
         foreach (var c in Canvases) c.Load(_doc, _routes, problems);
         _view3d.Load(_doc, _routes);
@@ -673,7 +684,18 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         swap.Click += (_, _) => _ = ReplaceAsync(d);
         var delete = new MenuItem { Header = "🗑 Borrar" };
         delete.Click += (_, _) => DeleteSelected();
-        var menu = new ContextMenu { Items = { new MenuItem { Header = $"{d.Tag} · {(d.Reference is { Length: > 0 } r ? r : d.Description)}", IsEnabled = false }, new Separator(), swap, delete } };
+        var menu = new ContextMenu { Items = { new MenuItem { Header = $"{d.Tag} · {(d.Reference is { Length: > 0 } r ? r : d.Description)}", IsEnabled = false }, new Separator(), swap } };
+        if (_doc.Enclosure.DoubleFront && d.Location is DeviceLocation.Plate or DeviceLocation.Door)
+        {
+            var face = new MenuItem { Header = d.Rear ? "↻ Pasar a la cara frontal" : "↻ Pasar a la cara trasera" };
+            face.Click += (_, _) => MoveToFace(d, !d.Rear);
+            menu.Items.Add(face);
+        }
+        var link = new MenuItem { Header = d.PlanTag is null ? "🔗 ¿Cuál es en el plano?…" : $"🔗 Enlazado con {d.PlanTag} del plano…" };
+        ToolTip.SetTip(link, "Elige qué aparato del plano PDF es este. Si aún no hay plano, primero lo pide.");
+        link.Click += (_, _) => _ = OpenLinkDialogAsync(d.PlanTag);
+        menu.Items.Add(link);
+        menu.Items.Add(delete);
         menu.Open(canvas);
     }
 
@@ -815,20 +837,152 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             // se lee fuera de la interfaz y la barra de estado dice por qué página va.
             var progress = new Progress<string>(m => _host.SetStatus($"{Path.GetFileName(path)}: {m}"));
             var result = await Task.Run(() => PlanImporter.Import(path, PlanOcr.Default(), progress, doubleFront: doubleFront));
-            _rearSide.IsChecked = false;
-            Load(result.Document, null);
-            _dirty = true;
-            Refresh();
-            _tabs.SelectedIndex = result.Document.Devices.Count > 0 ? 0 : ChecksTabIndex;
             var d = result.Document;
-            _host.SetStatus(d.Devices.Count == 0
-                ? $"{Path.GetFileName(path)}: no se encontraron aparatos. Mira el informe en Comprobaciones."
-                : $"{Path.GetFileName(path)}: {result.Pages} páginas, {d.Devices.Count} aparatos y {d.Wires.Count} hilos. Informe completo en Comprobaciones.");
+            if (d.Devices.Count == 0 || d.Plan is null || TopLevel.GetTopLevel(this) is not Window owner)
+            {
+                ShowImported(result, path);
+                return;
+            }
+            // Las dos maneras de trabajar: montar el tablero con el plano, o enlazarlo con el tablero ya armado.
+            var choice = await new PlanImportDialog(result, _doc).ShowDialog<PlanImportChoice?>(owner);
+            if (choice is null) { _host.SetStatus("Importación cancelada."); return; }
+            if (choice.LinkToCurrent)
+            {
+                var work = _doc.Clone();
+                PlanLinker.Attach(work, d.Plan, linkAll: false);
+                work.Schematic = null;
+                var auto = PlanLinker.AutoLink(work);
+                if (await new PlanLinkDialog(work, Rear).ShowDialog<bool>(owner))
+                {
+                    _doc = work;
+                    var inside = d.Plan.Devices.Where(p => p.Location != DeviceLocation.Field).ToList();
+                    var linked = inside.Count(p => PlanLinker.LinkedTo(_doc, p.Tag) is not null);
+                    Commit($"Plano «{d.Plan.FileName}» enlazado con el tablero: {linked} de {inside.Count} aparatos enlazados{(auto > 0 ? $" ({auto} solos por coincidencia)" : "")}. Lo que falta se ve en Comprobaciones.");
+                }
+                else _host.SetStatus("No se ha cambiado el tablero.");
+                return;
+            }
+            var sameAsRead = choice.Enclosure.Auto && choice.Enclosure.DoubleFront == d.Enclosure.DoubleFront;
+            var fits = sameAsRead || choice.Enclosure.ArrangeIn(d);
+            if (!sameAsRead)
+            {
+                var e = d.Enclosure;
+                d.ImportNotes.Add($"Armario elegido: {(e.Reference is not null ? $"{e.Brand} {e.Reference} · " : "")}{e.Width:0}×{e.Height:0}×{e.Depth:0} mm{(e.DoubleFront ? ", doble frente" : "")}." +
+                                  (fits ? "" : " No cabe todo: lo que sobra queda a la derecha de la placa; elige uno más grande o pásalo a la otra cara."));
+            }
+            ShowImported(result, path);
+            if (!fits) _host.SetStatus("No cabe todo en ese armario: lo que sobra está a la derecha de la placa. Elige uno más grande o reparte entre la placa frontal y la trasera.");
         }
         catch (Exception ex)
         {
             _host.SetStatus($"No se pudo leer {Path.GetFileName(path)}: {ex.Message}");
         }
+    }
+
+    private void ShowImported(PlanImportResult result, string path)
+    {
+        _rearView = false;
+        Load(result.Document, null);
+        _dirty = true;
+        Refresh();
+        _tabs.SelectedIndex = result.Document.Devices.Count > 0 ? 0 : ChecksTabIndex;
+        var d = result.Document;
+        _host.SetStatus(d.Devices.Count == 0
+            ? $"{Path.GetFileName(path)}: no se encontraron aparatos. Mira el informe en Comprobaciones."
+            : $"{Path.GetFileName(path)}: {result.Pages} páginas, {d.Devices.Count} aparatos y {d.Wires.Count} hilos. Mueve a mano lo que quieras; informe completo en Comprobaciones.");
+    }
+
+    // ------------------------------------------------------------------ enlazar con el plano
+
+    /// <summary>Ventana para enlazar uno a uno. Sin plano todavía, primero se importa (y se elige «Enlazar»).</summary>
+    private async Task OpenLinkDialogAsync(string? focusTag)
+    {
+        if (_doc.Plan is null)
+        {
+            _host.SetStatus("Elige el plano PDF y, en la ventana siguiente, «Enlazar con el tablero que tengo abierto».");
+            await ImportPdfAsync(null);
+            return;
+        }
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var work = _doc.Clone();
+        if (await new PlanLinkDialog(work, Rear, focusTag).ShowDialog<bool>(owner))
+        {
+            _doc = work;
+            var inside = work.Plan!.Devices.Where(p => p.Location != DeviceLocation.Field).ToList();
+            var linked = inside.Count(p => PlanLinker.LinkedTo(work, p.Tag) is not null);
+            Commit($"Enlaces con el plano: {linked} de {inside.Count} aparatos enlazados.");
+        }
+    }
+
+    /// <summary>Desde las propiedades: este aparato es <paramref name="planTag"/> en el plano (null = quitar el enlace).</summary>
+    private void LinkDevice(PanelDevice d, string? planTag)
+    {
+        if (planTag is null)
+        {
+            PlanLinker.Unlink(_doc, d);
+            Commit($"{d.Tag} ya no está enlazado con el plano");
+        }
+        else Commit(PlanLinker.Link(_doc, d, planTag));
+        PlaceOf(d).Canvas.Select(d, notify: false);
+        _props.Show(_doc, d);
+    }
+
+    /// <summary>Pasa un aparato a la placa (o puerta) frontal o trasera, al primer hueco libre, y muestra esa cara.</summary>
+    private void MoveToFace(PanelDevice d, bool rear)
+    {
+        if (!_doc.Enclosure.DoubleFront || d.Rear == rear) return;
+        d.Rear = rear;
+        if (d.Location == DeviceLocation.Plate) AutoLayout.PlaceInFreeSpot(_doc, d);
+        else if (d.Location == DeviceLocation.Door) AutoLayout.PlaceAccessory(_doc, d);
+        _rearView = rear;
+        Commit($"{d.Tag} pasado a la cara {(rear ? "trasera" : "frontal")}");
+        ShowDevice(d);
+    }
+
+    private Control WithFaceTabs(PanelCanvas canvas, string what)
+    {
+        var tabs = new FaceTabs(what);
+        tabs.FaceChosen += rear =>
+        {
+            if (_rearView == rear) return;
+            _rearView = rear;
+            _plate.Select(null, notify: false);
+            _door.Select(null, notify: false);
+            Refresh();
+            _plate.Fit();
+            _door.Fit();
+        };
+        tabs.AddRearRequested += AddRearFace;
+        _faceTabs.Add(tabs);
+        var dock = new DockPanel();
+        SetDock(tabs, Dock.Top);
+        dock.Children.Add(tabs);
+        dock.Children.Add(canvas);
+        return dock;
+    }
+
+    /// <summary>
+    /// «＋ Trasera»: convierte el armario en doble frente sin mover nada de la cara frontal. La placa trasera empieza con
+    /// sus canaletas laterales y un carril, para ir poniendo aparatos.
+    /// </summary>
+    private void AddRearFace()
+    {
+        var e = _doc.Enclosure;
+        e.DoubleFront = true;
+        e.AgainstWall = false;
+        var pw = e.PlateWidth;
+        var ph = e.PlateHeight;
+        _doc.Ducts.Add(new Duct { Rear = true, Vertical = true, X = 0, Y = 0, Length = ph });
+        _doc.Ducts.Add(new Duct { Rear = true, Vertical = true, X = pw - 40, Y = 0, Length = ph });
+        _doc.Ducts.Add(new Duct { Rear = true, X = 40, Y = 0, Length = pw - 80 });
+        _doc.Rails.Add(new DinRail { Rear = true, X = 45, Y = 100, Length = Math.Max(100, pw - 90) });
+        _rearView = true;
+        var deep = _doc.PlateOf(false).Select(d => d.Depth).DefaultIfEmpty(0).Max();
+        var warn = e.Kind != EnclosureKind.ArmarioDePie ? " Ojo: el armario es mural; el doble frente suele ir en un armario de pie." : "";
+        if (deep > e.UsableDepth) warn += $" Con {e.Depth:0} mm de fondo quedan {e.UsableDepth:0} mm por cara y hay aparatos de {deep:0} mm: sube el fondo en las propiedades del armario.";
+        _plate.Fit();
+        _door.Fit();
+        Commit("Placa trasera añadida (vacía): pon aquí aparatos, carriles y canaletas. «⚙ Distribuir» reparte todo entre las dos caras." + warn);
     }
 
     private const int ChecksTabIndex = 7;

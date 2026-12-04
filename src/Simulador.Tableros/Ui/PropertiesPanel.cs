@@ -25,6 +25,10 @@ internal sealed class PropertiesPanel : ScrollViewer
 
     /// <summary>Un accesorio ha cambiado de cara: hay que buscarle sitio en la nueva.</summary>
     public event Action<PanelDevice>? PlaceRequested;
+    /// <summary>Este aparato es, en el plano, la designación dada (null = quitar el enlace).</summary>
+    public event Action<PanelDevice, string?>? PlanLinkRequested;
+    /// <summary>Pasar el aparato a la cara frontal (false) o trasera (true) del doble frente.</summary>
+    public event Action<PanelDevice, bool>? FaceRequested;
 
     public PropertiesPanel()
     {
@@ -37,7 +41,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Clear();
         switch (item)
         {
-            case PanelDevice d: ShowDevice(d); break;
+            case PanelDevice d: ShowDevice(doc, d); break;
             case DinRail r: ShowRail(r); break;
             case Duct k: ShowDuct(k); break;
             default: ShowEnclosure(doc); break;
@@ -106,13 +110,37 @@ internal sealed class PropertiesPanel : ScrollViewer
         _stack.Children.Add(c);
     }
 
-    private void ShowDevice(PanelDevice d)
+    private void ShowDevice(PanelDocument doc, PanelDevice d)
     {
         var model = DeviceLibrary.Get(d.Kind);
         Title(d.Tag, model.Name);
         Text("Designación", d.Tag, v => d.Tag = v.Trim());
         Text("Descripción", d.Description, v => d.Description = v);
         Text("Referencia del fabricante", d.Reference, v => d.Reference = v, "Marca y código de catálogo");
+        // Enlace con el plano PDF: qué aparato del plano es este (toma su designación y le llegan sus hilos).
+        if (doc.Plan is { } plan && d.Location != DeviceLocation.Field)
+        {
+            var planDevices = plan.Devices.OrderBy(p => PlanLinker.LinkedTo(doc, p.Tag) is null || PlanLinker.LinkedTo(doc, p.Tag) == d ? 0 : 1)
+                .ThenBy(p => p.Tag, TagComparer.Instance).ToList();
+            var options = planDevices.Select(p =>
+            {
+                var other = PlanLinker.LinkedTo(doc, p.Tag);
+                var what = string.IsNullOrWhiteSpace(p.Description) ? DeviceLibrary.Get(p.Kind).Name : p.Description;
+                return $"{p.Tag} · {what}{(other is not null && other != d ? $"  (ya es {other.Tag})" : "")}";
+            }).Prepend("— Sin enlazar —").ToArray();
+            var index = d.PlanTag is null ? 0 : planDevices.FindIndex(p => string.Equals(p.Tag, d.PlanTag, StringComparison.OrdinalIgnoreCase)) + 1;
+            Combo($"En el plano «{plan.FileName}» es…", options, Math.Max(0, index),
+                i => PlanLinkRequested?.Invoke(d, i == 0 ? null : planDevices[i - 1].Tag), notify: false);
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                Text = d.PlanTag is null
+                    ? "Sin enlazar: elige qué aparato del plano es y tomará su designación, sus bornes y sus hilos (no se mueve ni cambia de modelo)."
+                    : "Enlazado: le llegan los hilos del plano. Lo puedes mover o cambiar de modelo sin perder el enlace.",
+            });
+        }
+        if (doc.Enclosure.DoubleFront && d.Location is DeviceLocation.Plate or DeviceLocation.Door)
+            Combo("Cara del armario", ["Frontal", "Trasera"], d.Rear ? 1 : 0, i => FaceRequested?.Invoke(d, i == 1), notify: false);
         if (d.Location != DeviceLocation.Field)
         {
             var swap = new Button { Content = "🔍 Cambiar por otro de la librería…", Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };

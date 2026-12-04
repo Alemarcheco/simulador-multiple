@@ -25,6 +25,8 @@ public sealed class PanelDocument
     public Schematic? Schematic { get; set; }
     /// <summary>Informe de la importación desde un plano PDF (lo encontrado y lo supuesto). Vacío si no viene de un PDF.</summary>
     public List<string> ImportNotes { get; set; } = [];
+    /// <summary>Plano eléctrico importado (aparatos, bornes e hilos) con el que se enlazan los aparatos. null = sin plano.</summary>
+    public PlanReference? Plan { get; set; }
     /// <summary>
     /// Reserva de cable en cada conexión (mm): el lazo que se deja junto al borne (el hilo pasa un poco más allá y
     /// vuelve) para poder rehacer la punta o cambiar el aparato sin tender un hilo nuevo. 0 = sin reserva.
@@ -271,6 +273,8 @@ public sealed class PanelDevice
     public bool Rear { get; set; }
     /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
     public double AirFlow { get; set; }
+    /// <summary>Designación del aparato del plano con el que está enlazado (ver <see cref="PlanLinker"/>). null = sin enlazar.</summary>
+    public string? PlanTag { get; set; }
 
     public DeviceTerminal? Terminal(string label) =>
         Terminals.FirstOrDefault(t => t.Label == label) ?? Terminals.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));
