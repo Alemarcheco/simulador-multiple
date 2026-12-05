@@ -72,6 +72,18 @@ Los aparatos con algún problema (solapados, fuera de la placa, tapando una cana
 - En la placa la diagonal se ve en el contorno; si la tapa va cortada distinto que la canaleta, su corte se marca con una línea discontinua. En la **Vista 3D** se ven los dos cortes (quita las **Tapas de canaleta** para ver el de la canaleta).
 - Las uniones en **T** (una canaleta que llega al costado de otra) siempre van rectas.
 
+## Colocar con medidas, alinear y repartir
+<!-- palabras: colocar, medidas, cota exacta, punto de agarre, centro, esquina, repetir, copias en fila, alinear, repartir, mismo hueco, distribuir -->
+- **Editar › Colocar con medidas…** (o clic derecho en el aparato, carril o canaleta): elige el **punto de agarre** (una esquina, el centro de un lado o el centro) y escribe dónde va en mm, medido desde la esquina superior izquierda de la placa (de la puerta o de la cara, si está ahí).
+- En la misma ventana, **Repetir en fila** añade copias a una distancia fija (p. ej. 4 copias cada 45 mm en X). Los aparatos toman el siguiente nombre libre (KM1 → KM2…).
+- **Editar › Alinear**: selecciona varios (Ctrl + clic) y los alinea a la izquierda, derecha, arriba, abajo o por el centro con el **primero que seleccionaste**.
+- **Editar › Repartir**: con tres o más seleccionados, deja el mismo hueco entre uno y otro sin mover el primero ni el último.
+- Lo bloqueado (clic derecho › Bloquear posición) no se mueve.
+
+## Árbol del armario
+<!-- palabras: arbol, estructura, navegador, buscar aparato, carril, canaleta, donde esta -->
+A la izquierda, junto a **Librería**, la pestaña **Árbol del armario** lista todo: la envolvente, la placa con cada carril y sus aparatos en orden, lo que está fuera de carril, las canaletas, la puerta, el techo, el suelo y los laterales. Clic en una rama la muestra y la selecciona (cambia de pestaña y de cara si hace falta). Arriba hay un buscador (KM1, carril, canaleta…).
+
 ## Puerta
 <!-- contexto: Puerta -->
 <!-- palabras: puerta, pulsador, seta, piloto, selector, instrumento, mando, frente, 22 mm -->
