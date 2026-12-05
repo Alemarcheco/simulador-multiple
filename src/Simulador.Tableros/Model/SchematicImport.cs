@@ -19,6 +19,8 @@ public sealed class SchematicAnalysis
     public List<PanelDevice> Devices { get; } = [];
     public List<PanelNet> Nets { get; } = [];
     public List<FieldCable> Cables { get; } = [];
+    /// <summary>Puentes entre bornes vecinos de una regleta que llevan el mismo hilo (con <see cref="StripSettings.Bridges"/>).</summary>
+    public List<StripBridge> Bridges { get; } = [];
 }
 
 /// <summary>
@@ -31,8 +33,9 @@ public static class SchematicImport
     public const string SupplyStrip = "X0";
     public const string FieldStrip = "X1";
 
-    public static SchematicAnalysis Analyze(Schematic schematic, ElementCatalog? catalog = null)
+    public static SchematicAnalysis Analyze(Schematic schematic, ElementCatalog? catalog = null, StripSettings? stripSettings = null)
     {
+        stripSettings ??= new StripSettings();
         catalog ??= ElementCatalog.Default;
         var result = new SchematicAnalysis();
         var types = schematic.Elements.ToDictionary(e => e.Id, e => catalog.TryGet(e.Type, out var t) ? t : null);
@@ -133,6 +136,7 @@ public static class SchematicImport
             Classify(net, members, devices, TagOf);
 
             WireEnd? stripEnd = null;
+            var stripEndIsAuto = false;
             var fieldEnds = new List<(PanelDevice Dev, string Label)>();
             foreach (var (e, t, i) in members)
             {
@@ -166,12 +170,32 @@ public static class SchematicImport
                     if (list.Contains(label)) label = NextFree(list, ref autoNumber);
                     list.Add(label);
                     stripEnd = new WireEnd(strip, label);
+                    stripEndIsAuto = true;
                     net.Ends.Add(stripEnd);
                 }
+                // Un borne por cable: cada aparato de fuera tiene su borne, al lado del primero, y se puentean.
+                var perCable = stripSettings.Bridges && stripEndIsAuto;
+                var ownEnd = new Dictionary<string, WireEnd>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (dev, _) in fieldEnds)
                 {
+                    var end = stripEnd;
+                    if (perCable)
+                    {
+                        if (ownEnd.TryGetValue(dev.Tag, out var g)) end = g;
+                        else if (ownEnd.Count > 0)
+                        {
+                            var list = strips[stripEnd.Tag];
+                            var label = stripEnd.Tag.Equals(SupplyStrip, StringComparison.OrdinalIgnoreCase)
+                                ? Enumerable.Range(2, 50).Select(k => $"{stripEnd.Terminal}.{k}").First(l => !list.Contains(l))
+                                : NextFree(list, ref autoNumber);
+                            list.Add(label);
+                            end = new WireEnd(stripEnd.Tag, label);
+                            net.Ends.Add(end);
+                        }
+                        ownEnd.TryAdd(dev.Tag, end);
+                    }
                     if (!fieldTerminals.TryGetValue(dev.Tag, out var l)) fieldTerminals[dev.Tag] = l = [];
-                    if (!l.Contains(stripEnd.ToString())) l.Add(stripEnd.ToString());
+                    if (!l.Contains(end.ToString())) l.Add(end.ToString());
                 }
             }
             if (net.Ends.Count >= 2 || fieldEnds.Count > 0) result.Nets.Add(net);
@@ -191,11 +215,25 @@ public static class SchematicImport
         {
             var d = DeviceLibrary.Create("regleta", tag);
             var ordered = tag.Equals(SupplyStrip, StringComparison.OrdinalIgnoreCase)
-                ? labels.OrderBy(l => Array.IndexOf(SupplyOrder, l) is var i && i >= 0 ? i : 99).ThenBy(l => l).ToList()
+                ? labels.OrderBy(l => Array.IndexOf(SupplyOrder, l.Split('.')[0]) is var i && i >= 0 ? i : 99).ThenBy(l => l, StringComparer.Ordinal).ToList()
                 : labels.OrderBy(l => int.TryParse(l, out var v) ? v : 9999).ThenBy(l => l).ToList();
+            var spares = 0;
+            if (stripSettings.Spares > 0 && tag.Equals(FieldStrip, StringComparison.OrdinalIgnoreCase))
+                for (; spares < stripSettings.Spares; spares++) ordered.Add(NextFree(ordered, ref autoNumber));
             DeviceLibrary.SetStripTerminals(d, ordered);
-            d.Description = ordered.Count == 1 ? "Regleta de 1 borne de paso" : $"Regleta de {ordered.Count} bornes de paso";
+            var used = ordered.Count - spares;
+            d.Description = (used == 1 ? "Regleta de 1 borne de paso" : $"Regleta de {used} bornes de paso") + (spares > 0 ? $" y {spares} de reserva" : "");
             devices[tag] = d;
+
+            // Puentes: bornes vecinos con el mismo hilo.
+            if (!stripSettings.Bridges) continue;
+            var netOf = new Dictionary<string, PanelNet>(StringComparer.OrdinalIgnoreCase);
+            foreach (var net in result.Nets)
+                foreach (var e in net.Ends.Where(e => e.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+                    netOf[e.Terminal] = net;
+            for (var i = 0; i + 1 < ordered.Count; i++)
+                if (netOf.TryGetValue(ordered[i], out var a) && netOf.TryGetValue(ordered[i + 1], out var b) && a == b)
+                    result.Bridges.Add(new StripBridge(tag, ordered[i], ordered[i + 1]));
         }
 
         // 6. Cables de campo: uno por receptor o captador, con sus bornes de regleta.

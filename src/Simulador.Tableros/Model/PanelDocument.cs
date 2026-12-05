@@ -22,6 +22,10 @@ public sealed class PanelDocument
     public List<PanelWire> Wires { get; set; } = [];
     /// <summary>Cables que salen del tablero hacia el campo (motores, captadores, acometida).</summary>
     public List<FieldCable> Cables { get; set; } = [];
+    /// <summary>Cómo se hacen las regletas al leer el esquema (bornes por cable, puentes, reserva).</summary>
+    public StripSettings Strips { get; set; } = new();
+    /// <summary>Puentes entre bornes de regleta. Se rehacen con el cableado.</summary>
+    public List<StripBridge> Bridges { get; set; } = [];
     /// <summary>Copia del esquema eléctrico del que sale el tablero (para actualizarlo y regenerar el cableado).</summary>
     public Schematic? Schematic { get; set; }
     /// <summary>Informe de la importación desde un plano PDF (lo encontrado y lo supuesto). Vacío si no viene de un PDF.</summary>
@@ -334,6 +338,21 @@ public sealed class PanelDevice : ILockable
 }
 
 public enum WireKind { Potencia, Neutro, Mando, MandoDc, Tierra }
+
+/// <summary>Regletas automáticas.</summary>
+public sealed class StripSettings
+{
+    /// <summary>
+    /// Un borne por cable de campo y puentes entre los bornes vecinos del mismo hilo (en vez de varios cables en un
+    /// borne). Los tableros nuevos lo traen puesto; los guardados antes, no, hasta que se elige en Editar › Regletas.
+    /// </summary>
+    public bool Bridges { get; set; }
+    /// <summary>Bornes de reserva al final de la regleta X1.</summary>
+    public int Spares { get; set; }
+}
+
+/// <summary>Puente enchufable entre dos bornes vecinos de una regleta.</summary>
+public sealed record StripBridge(string Strip, string A, string B);
 
 /// <summary>Un extremo de conductor: aparato (por designación) y su borne.</summary>
 public sealed record WireEnd(string Tag, string Terminal)

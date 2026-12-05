@@ -77,6 +77,8 @@ public static class Reports
             rows.Add(("Bornes", strips.Count, "ud", "Tapa final de borne", "", ""));
             rows.Add(("Bornes", 2 * strips.Count, "ud", "Tope final de carril", "", ""));
             rows.Add(("Bornes", strips.Sum(s => s.Terminals.Count / 2), "ud", "Marcador de borne", "", ""));
+            if (doc.Bridges.Count > 0)
+                rows.Add(("Bornes", doc.Bridges.Count, "ud", "Puente enchufable de 2 polos", string.Join(", ", doc.Bridges.Select(b => b.Strip).Distinct()), ""));
         }
 
         // Carril y canaletas (barras de 2 m).
@@ -172,9 +174,14 @@ public static class Reports
                 var others = string.Join(", ", inner.Select(w => w.From == key ? w.To.ToString() : w.From.ToString()));
                 var number = inner.FirstOrDefault()?.Number ?? "";
                 var cable = doc.Cables.FirstOrDefault(c => c.Terminals.Contains(key.ToString()));
-                rows.Add([s.Tag, label, number, others, cable?.Tag ?? "", cable?.Target ?? ""]);
+                var bridges = doc.Bridges.Where(b => b.Strip.Equals(s.Tag, StringComparison.OrdinalIgnoreCase) && (b.A == label || b.B == label))
+                    .Select(b => b.A == label ? b.B : b.A).ToList();
+                if (number.Length == 0 && bridges.Count > 0)
+                    number = doc.Wires.FirstOrDefault(w => bridges.Any(o => w.From == new WireEnd(s.Tag, o) || w.To == new WireEnd(s.Tag, o)))?.Number ?? "";
+                if (inner.Count == 0 && cable is null && bridges.Count == 0) others = "(reserva)";
+                rows.Add([s.Tag, label, number, others, cable?.Tag ?? "", cable?.Target ?? "", bridges.Count == 0 ? "" : "↔ " + string.Join(", ", bridges)]);
             }
-        return new ReportTable("Plano de bornes", ["Regleta", "Borne", "Hilo", "Interior (hacia)", "Cable", "Exterior (hacia)"], rows);
+        return new ReportTable("Plano de bornes", ["Regleta", "Borne", "Hilo", "Interior (hacia)", "Cable", "Exterior (hacia)", "Puente con"], rows);
     }
 
     public static ReportTable CableList(PanelDocument doc)

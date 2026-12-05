@@ -719,6 +719,18 @@ internal sealed class PanelCanvas : Control
                     ctx.DrawRectangle(fill, Thin, tr);
                     if (_scale > 1.6) DrawText(ctx, label, new Point(tr.Center.X, tr.Center.Y - 6), 8, Brushes.Black, center: true);
                 }
+                // Puentes enchufables entre bornes vecinos del mismo hilo: barra roja a un tercio de la altura.
+                var labels = Enumerable.Range(0, n).Select(i => d.Terminals[2 * i].Label).ToList();
+                foreach (var b in _doc.Bridges.Where(b => b.Strip.Equals(d.Tag, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var ia = labels.IndexOf(b.A);
+                    var ib = labels.IndexOf(b.B);
+                    if (ia < 0 || ib < 0) continue;
+                    var xa = d.X + 9 + (Math.Min(ia, ib) + 0.5) * DeviceLibrary.TerminalPitch;
+                    var xb = d.X + 9 + (Math.Max(ia, ib) + 0.5) * DeviceLibrary.TerminalPitch;
+                    var bar = R(xa - 1.2, d.Y + d.Height * 0.62, xb - xa + 2.4, 3);
+                    ctx.DrawRectangle(Brush(0xFFD32F2F), new Pen(Brush(0xFF8E1B1B), 0.8), bar, 1, 1);
+                }
             }
             else
             {
