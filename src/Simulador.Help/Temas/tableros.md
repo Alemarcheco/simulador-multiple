@@ -35,17 +35,42 @@ Ten en cuenta:
 - Un PDF **escaneado** (una foto del papel) también pasa por el OCR, con peor resultado cuanto peor sea la imagen.
 - Los aparatos que no reconoce quedan como «Aparato genérico» y el informe los nombra para que los revises.
 
+## Dos maneras de trabajar con el plano
+<!-- palabras: enlazar, vincular, asociar, plano, panel, tarjeta, modulo, uno a uno, acomodar, armario, elegir armario, mi panel, a mano -->
+Al terminar de leer el PDF, una ventana pregunta cómo lo quieres:
+
+1. **Montar el tablero con el plano.** Dices en qué armario: que lo elija el programa (el más pequeño en el que cabe todo), el de tu tablero actual, uno de la librería (Rittal, Eaton, Hoffman, Schneider, ABB…) o uno a medida, y si es de **doble frente**. El programa pone todo, con carriles, canaletas e hilos. Después mueves cada aparato a tu gusto: los hilos se vuelven a tender solos.
+2. **Enlazar con el tablero que tengo abierto.** Para cuando ya armaste el panel a tu manera (aparatos de la librería, tarjetas, módulos). No se mueve nada: en la ventana **Enlazar con el plano** cada aparato del plano tiene una lista para elegir **cuál es en tu tablero**. Al enlazarlo, toma la designación del plano y los bornes que le falten, y le llegan sus hilos. Sigue con su modelo y en su sitio.
+   - `✨ Enlazar los que coinciden` enlaza solos los que tienen la misma designación, o la misma referencia cuando solo hay uno de cada lado.
+   - Si en tu tablero falta un aparato, elige **Ponerlo en el tablero** (o `＋ Poner todos los que faltan`) y se coloca en el primer hueco libre.
+   - Los motores, captadores y demás aparatos de campo no se enlazan: llegan por su regleta y su cable.
+
+Lo leído del plano se guarda con el `.tablero`, así que puedes seguir enlazando otro día con `🔗 Enlazar con el plano` (barra, menú **Editar** o clic derecho en un aparato). También aparece en **Propiedades** de cada aparato: «En el plano … es…». En **Comprobaciones** se avisa de los aparatos del plano que aún no están enlazados.
+
 ## Placa de montaje
 <!-- contexto: Placa de montaje -->
-<!-- palabras: placa, mover, arrastrar, carril, din, canaleta, iman, colocar, aparato, zoom -->
+<!-- palabras: placa, mover, arrastrar, carril, din, canaleta, iman, colocar, aparato, zoom, seleccionar, varios, conjunto, grupo, rectangulo, regla, rejilla, cuadricula, grid, milimetros, centimetros, medidas -->
 - **Mover**: arrastra un aparato. Se centra solo en el carril más cercano y se pega a los aparatos de al lado. Con las flechas se mueve 1 mm (con `Mayús`, 10 mm).
 - **Añadir**: `🧩 Añadir aparato` (lo pone en el primer hueco libre), `➖ Carril DIN`, `▭ Canaleta H` y `▯ Canaleta V`.
 - **Borrar**: `🗑 Borrar` o `Supr`. **Deshacer**: `Ctrl+Z`.
-- **Vista**: rueda para acercar, botón derecho o central para desplazar, `⤢ Ajustar` para encuadrar.
+- **Seleccionar varios**: `Ctrl` o `Mayús` + clic añade o quita uno (con `Ctrl` + arrastrar sobre un aparato, en cambio, sacas una copia); `Ctrl` o `Mayús` + arrastrar en una zona vacía dibuja un rectángulo (con `⬚ Selección por área` activado basta arrastrar). Hacia la derecha elige lo que queda dentro entero; hacia la izquierda, también lo que toca. `Ctrl+A` selecciona todo y `Esc` nada. Con varios elegidos, arrastra uno para mover el conjunto, usa las flechas o pulsa `Supr` para borrarlos.
+- **Medidas**: `📏 Reglas` pone reglas arriba y a la izquierda, con el cero en la esquina de la placa (en la puerta, en su esquina); el desplegable de al lado las cambia entre `mm` y `cm`. Abajo a la derecha se ve dónde está el ratón, y al arrastrar, la posición y el tamaño de lo que mueves, en mm y en cm.
+- **Rejilla**: `▦ Rejilla` la muestra u oculta; elige el cuadro (1 mm, 5 mm, 1 cm, 2,5 cm, 5 cm o 10 cm). Cada 10 cuadros la línea es más marcada. Con `Imán a la rejilla` lo que arrastras cae en sus líneas (los aparatos de carril siguen centrados en el carril).
+- **Vista**: rueda para acercar; para desplazar, arrastra con el botón izquierdo sobre una zona vacía (o con el derecho o el central); `⤢ Ajustar` para encuadrar.
 - `〰 Hilos` dibuja el recorrido de cada conductor por las canaletas, con su color. Al seleccionar un aparato se resaltan sus hilos.
 - `⚙ Distribuir` vuelve a elegir la envolvente y a colocarlo todo.
 
 Los aparatos con algún problema (solapados, fuera de la placa, tapando una canaleta…) se marcan con un recuadro rojo discontinuo.
+
+### Largo y esquinas de las canaletas
+<!-- palabras: canaleta, largo, alargar, acortar, estirar, punta, esquina, union, 90, inglete, diagonal, 45, corte recto, tapa -->
+- **Cambiar el largo con el ratón**: haz clic en una canaleta y arrastra uno de los **cuadritos azules** de sus puntas. Va de 5 en 5 mm y se pega a los bordes de las otras canaletas para que las esquinas casen justas. También puedes escribir el **Largo** en Propiedades.
+- **Esquinas**: cuando dos canaletas se unen a 90° (una horizontal y una vertical que acaban en el mismo sitio), Propiedades › **Esquinas** deja elegir para cada esquina:
+  - **Corte de la canaleta**: *en diagonal (inglete a 45°)*, *recto, sigue la horizontal* o *recto, sigue la vertical*. El largo de las dos canaletas se ajusta solo, así la lista de materiales da el largo que hay que cortar.
+  - **Corte de la tapa**: *en diagonal* o *recto*, aparte del de la canaleta (por ejemplo, canaleta recta y tapa a inglete).
+- `Todas en diagonal` y `Todas rectas` cambian de una vez todas las esquinas de la cara.
+- En la placa la diagonal se ve en el contorno; si la tapa va cortada distinto que la canaleta, su corte se marca con una línea discontinua. En la **Vista 3D** se ven los dos cortes (quita las **Tapas de canaleta** para ver el de la canaleta).
+- Las uniones en **T** (una canaleta que llega al costado de otra) siempre van rectas.
 
 ## Puerta
 <!-- contexto: Puerta -->
@@ -73,18 +98,40 @@ Las medidas de cada modelo dicen de qué ficha salen; las que no se pudieron lee
 
 El ejemplo **Variador con ventilación, prensaestopas y canaletas de marca** (Archivo › Ejemplos) lo trae todo puesto.
 
+## Bloquear la posición o el tamaño
+
+Haz **clic derecho** sobre un aparato, un carril o una canaleta (en la placa, la puerta o en «Techo, suelo y laterales»):
+
+- **Bloquear posición**: ya no se mueve, ni arrastrando, ni con las flechas, ni cambiando X/Y en Propiedades. «Distribuir» tampoco lo mueve: lo deja donde está y coloca lo demás.
+- **Bloquear tamaño**: no se puede cambiar su ancho, alto, fondo ni largo, ni cambiarlo por otro modelo de la librería.
+- **Bloquear todo**: las dos cosas. **Desbloquear** quita las dos.
+
+Lo bloqueado lleva un candado en la esquina: **rojo** = todo bloqueado, **azul con P** = solo la posición, **morado con T** = solo el tamaño. Las mismas casillas están arriba en Propiedades. El bloqueo se guarda en el archivo .tablero.
+
 ## Vista 3D
 <!-- contexto: Vista 3D -->
 <!-- palabras: 3d, girar, puerta abierta, envolvente, ver, maqueta -->
 El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la puerta, prensaestopas, ventiladores y rejillas, y los hilos. Arrastra para girar, botón derecho para desplazar y rueda para acercar. Con el deslizador abres o cierras la puerta; las casillas ocultan la puerta, la envolvente o los hilos para ver mejor el interior.
 
+## Girar el modelo 3D de un aparato
+<!-- contexto: Giro del modelo 3D -->
+<!-- palabras: girar, rotar, orientacion, cara, tumbado, de lado, al reves, modelo 3d, edz, step, placa, atras -->
+Algunos modelos 3D de fabricante (paquetes .edz, STEP, escaneos) vienen con otra cara contra la placa: el frente mirando arriba, de lado o al revés. Selecciona el aparato y, en sus propiedades, **Giro del modelo 3D**:
+- **¿Qué cara va contra la placa?**: la de atrás (como viene), la de abajo, la de arriba, la de delante, la izquierda o la derecha.
+- `↺ −90°` y `↻ +90°` giran en cada eje: **X** (a lo ancho, lo vuelca hacia delante o atrás), **Y** (hacia fuera de la placa, lo gira como una rueda) y **Z** (vertical, lo pone de lado).
+- **Ángulo libre**: cualquier ángulo en grados (45, 12,5…).
+
+La vista previa enseña el aparato con un trozo de placa gris detrás. Al girar, ancho, alto y fondo pasan a ser los del modelo girado, y la placa, la puerta y la Vista 3D lo dibujan así. `Como viene` quita el giro y vuelve a las medidas de la ficha. `Recordar este giro` (o `Igual en los otros N`, si hay más aparatos de la misma referencia en el tablero) pone el giro a todos los iguales y lo recuerda: los que pongas después de esa referencia, en este o en otros tableros, saldrán ya girados. El giro se guarda en el archivo del tablero. Solo se pueden girar los aparatos con modelo 3D de librería; los genéricos ya salen bien colocados.
+
 ## Cableado y bornes
 <!-- contexto: Cableado -->
-<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->
+<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, calibre, awg, kcmil, mm2, puntera, terminal, ojal, horquilla, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->
 - **Cableado**: cada hilo de borne a borne (`KM1:2 → F2:1`), con el **número de su potencial**, la sección, el color y el largo. Los hilos de un mismo potencial se encadenan del más alto al más cercano, para que ningún borne reciba más de dos.
 - Colores: potencia negro, neutro azul claro, mando en alterna rojo, mando en continua azul oscuro, tierra verde-amarillo. La sección de potencia sale de la corriente de la protección; el mando, 1 mm² (0,75 mm² en continua).
 - El largo va por las canaletas por el camino más corto, más 60 mm por punta para pelar y peinar, más la **reserva de cable** de cada conexión.
 - **Reserva de cable**: en cada conexión el hilo sale del borne, entra en la canaleta, sigue un poco en sentido contrario a su camino, da la vuelta en **U** y regresa, de modo que la reserva queda **dentro de la canaleta**. Sirve para rehacer la punta o cambiar el aparato sin tender otro hilo. Se ve en la placa y en la **Vista 3D** (quita las **Tapas de canaleta** para ver los hilos por dentro) y se suma al largo; la columna «De ella, reserva» de la lista de cableado dice cuánto es. Se cambia en las propiedades del armario (sin nada seleccionado), apartado **Cableado**: 80 mm por punta de serie, 0 la quita.
+- **Calibre del cable (mm² o AWG)**: en las propiedades del armario (sin nada seleccionado), apartado **Cableado**, elige si trabajas en **mm²** o en **AWG / kcmil** y el calibre de cada tipo de hilo (potencia, neutro, tierra, mando CA, mando CC); «Automático» deja el que sale del esquema. Para un potencial concreto, en la pestaña **Cableado** elige el hilo, escribe el calibre (`2,5`, `2,5 mm²`, `14 AWG`, `#12`, `1/0`, `250 kcmil`) y pulsa **Fijar calibre**; **A todos los de su tipo** lo pone a todos los hilos de ese tipo y **Volver al calculado** lo quita. Lo que fijas se guarda en el archivo y se respeta aunque se vuelva a generar el cableado desde el esquema. Si cambias a AWG, lo calculado pasa al calibre AWG que lo cubre (2,5 mm² → 12 AWG).
+- **Terminales por calibre**: también en **Cableado**, elige qué va en las puntas: **punteras** (DIN 46228-4, con su color: 1 mm² roja, 1,5 negra, 2,5 azul, 4 gris, 6 amarilla…; puntera **doble** cuando dos hilos del mismo calibre van al mismo borne), **horquillas** u **ojales preaislados** (rojo 22–16 AWG, azul 16–14 AWG, amarillo 12–10 AWG). A la barra de tierra siempre va ojal y por encima de 16 mm² terminal tubular de compresión.
 - **Bornes y cables**: el plano de cada regleta (qué hilo llega por dentro y qué cable sale por fuera) y la lista de **cables de campo** (por ejemplo `4G2,5` para un motor).
 
 Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo › Exportar listas (CSV)** están todas.
@@ -92,7 +139,7 @@ Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo 
 ## Lista de materiales
 <!-- contexto: Materiales -->
 <!-- palabras: materiales, bom, presupuesto, referencias, cantidad, pedido, compra -->
-Agrupa los aparatos iguales en una línea con sus designaciones, y añade lo que se olvida: placa de montaje, metros de carril y de canaleta, bornes por sección, tapas y topes finales, metros de conductor por sección y color (+10 % de recortes), punteras, marcadores, mangueras y prensaestopas. Escribe la **referencia del fabricante** en Propiedades de cada aparato y aparecerá en su columna.
+Agrupa los aparatos iguales en una línea con sus designaciones, y añade lo que se olvida: placa de montaje, metros de carril y de canaleta, bornes por sección, tapas y topes finales, metros de conductor por calibre y color (+10 % de recortes), los **terminales o punteras de cada calibre** (con las dobles donde van dos hilos), marcadores, mangueras y prensaestopas. Escribe la **referencia del fabricante** en Propiedades de cada aparato y aparecerá en su columna. Debajo, la tabla **Cable por calibre** suma los metros de cada calibre (todos los colores juntos) para pedir bobinas, y dice si el calibre lo fijaste tú o sale del esquema.
 
 ## Comprobaciones y temperatura
 <!-- contexto: Comprobaciones -->
@@ -136,8 +183,10 @@ Sin nada seleccionado, en Propiedades (Envolvente) elige **Fabricante del armari
 Un armario de doble frente tiene **dos placas de montaje espalda con espalda**, una que se ve desde delante y otra desde detrás, **cada una con su puerta**. Sirve para tableros grandes que no caben en una sola cara sin hacerse muy anchos.
 
 - **En un tablero ya hecho**: sin nada seleccionado, marca **Doble frente** en Propiedades (Envolvente). Se elige un armario de doble frente y los aparatos se reparten: la alimentación y las protecciones delante, y el mando, los autómatas y las regletas detrás.
-- **Al importar un plano**: usa **Archivo › Importar plano PDF en armario de doble frente…**. Con **Importar plano PDF…** el programa elige solo: pasa a doble frente cuando el plano lo dice o cuando a una sola cara el armario saldría de más de 1200 mm de ancho y con doble frente sale más estrecho.
-- **Ver y editar cada cara**: el botón `↻ Cara delantera` / `↻ Cara trasera` de la barra cambia la placa y la puerta que ves. La trasera se dibuja como la ve quien está detrás del armario. Lo que añadas (aparatos, carriles, canaletas) va a la cara que estás viendo.
+- **Sin redistribuir**: encima de la placa de montaje (y de la puerta) está la pestaña **Frontal**; pulsa `＋ Trasera` y se añade una placa trasera vacía, con sus canaletas y un carril, sin mover nada de la frontal.
+- **Al importar un plano**: en la ventana que sale después de leerlo, marca **Doble frente**. Con **Importar plano PDF…** el programa ya lo propone cuando el plano lo dice o cuando a una sola cara el armario saldría de más de 1200 mm de ancho.
+- **Ver y editar cada cara**: las pestañas **Frontal** y **Trasera** encima de la placa de montaje y de la puerta (con cuántos aparatos hay en cada una) cambian la cara que ves. La trasera se dibuja como la ve quien está detrás del armario. Lo que añadas (aparatos, carriles, canaletas) va a la cara que estás viendo.
+- **Pasar un aparato a la otra cara**: clic derecho › `↻ Pasar a la cara trasera` (o frontal), o **Cara del armario** en sus Propiedades. Se pone en el primer hueco libre de esa cara.
 - **Hilos entre caras**: pasan por el hueco entre las dos placas, por la esquina de arriba a la izquierda vista de frente. A su largo se suma medio fondo del armario más 10 cm.
 - **Vista 3D**: gira el armario para ver la placa y la puerta traseras.
 - La lista de materiales cuenta dos placas de montaje, y las comprobaciones (carriles, canaletas, choques) se hacen en cada cara por separado.
@@ -149,7 +198,7 @@ Al actualizar desde el esquema, lo nuevo se pone en el primer hueco libre del ca
 
 ## ¿Por qué no salen hilos de un aparato?
 <!-- palabras: sin hilos, no cablea, manual, añadido a mano -->
-Los hilos salen del esquema. Un aparato añadido a mano en el tablero no está en el esquema, así que no tiene conexiones: añádelo en **Instalaciones eléctricas** con la misma designación y pulsa `🔄 Actualizar desde el esquema`.
+Los hilos salen del esquema. Un aparato añadido a mano en el tablero no está en el esquema, así que no tiene conexiones: añádelo en **Instalaciones eléctricas** con la misma designación y pulsa `🔄 Actualizar desde el esquema`. Si el tablero viene de un plano PDF, enlaza el aparato con el suyo del plano (`🔗 Enlazar con el plano`).
 
 ## Librerías de fabricante
 <!-- palabras: fabricante, marca, schneider, siemens, abb, allen bradley, rockwell, woodward, 505, protech, catalogo, referencia, libreria -->
@@ -197,6 +246,19 @@ Los modelos de fabricante pueden venir en **paquetes .edz**, el formato de las d
 - **Ya incluidos**: el programa trae 49 paquetes hechos a partir del inventario de materiales: ControlLogix 1756 (chasis A10, fuentes PA75/PA75R, L73, CN2R y módulos de E/S), Dynamix 1444, relés 700-HL, mandos 800H, interruptores ABB S200, barreras Pepperl+Fuchs, Omron K8AK-LS1, Weidmüller WAS5, Woodward (505D, easYgen-3200, easYgen-3000XT, ProTech-TPS, RTCnet, LinkNet HT, Flex500, Vertex), Advantech (monitor FPM-3191G y PC UNO-2484G), Bently Nevada 3300 XL, Panduit, nVent Hoffman, Precision Digital y USR IOT.
 - **Medidas**: cada paquete dice de qué ficha salen. Los que no tienen medida en una ficha oficial (por ejemplo Flex500, Vertex o los mandos 800H) aparecen como «medidas típicas»: compruébalas antes de taladrar.
 - **Dónde se guardan**: los importados se copian a `%AppData%\SimuladorMultiple\Librerias`. Para quitar uno, borra su .edz de esa carpeta y vuelve a abrir el programa.
+
+## Descargar modelos 3D de los fabricantes
+<!-- palabras: descargar, fabricantes, pagina, web, navegador, portal, schneider, siemens, abb, phoenix, weidmuller, rittal, eaton, woodward, hager, legrand, rockwell, wago, eplan data portal, traceparts, 3dfindit, step, descargas -->
+**Archivo › Descargar modelos 3D de fabricantes…** (o el botón **🌐 Descargar de fabricantes…** debajo de la librería) abre una ventana con las páginas de descargas CAD de Schneider Electric, Siemens, ABB, Phoenix Contact, Weidmüller, Rittal, Eaton, Rockwell (Allen-Bradley), Woodward, Hager, Legrand y WAGO, y de los portales con muchas marcas (EPLAN Data Portal, TraceParts y 3Dfindit).
+
+1. Pulsa **🌐 Abrir** en el fabricante. La página se abre en tu navegador de siempre, donde ya tienes tus sesiones iniciadas (🔑 = pide cuenta, casi siempre gratuita). Si antes escribes la referencia en **Buscar**, va directo a ella (o a una búsqueda en esa web).
+2. Busca el aparato y descarga su modelo 3D en **STEP** (.stp/.step), el **paquete EPLAN (.edz)** o el .zip que lo trae dentro.
+3. Mientras la ventana está abierta (y después, hasta cerrar el programa) se vigila la carpeta **Descargas**: en cuanto el archivo termina de bajar pasa solo a la librería. En los STEP sale la ventana de siempre para revisar marca (se propone la del fabricante que abriste), referencia y frente. Los .zip que no traen modelos (manuales, PDF) no se importan.
+
+- **Otra carpeta**: si tu navegador guarda las descargas en otro sitio, usa **Cambiar carpeta…**. Desmarca la casilla para dejar de vigilar.
+- **Importar lo descargado hoy** recoge los modelos de las últimas 24 horas que ya estaban en la carpeta (lo que había antes de abrir la ventana no se importa solo).
+- **Otra página**: añade la web de cualquier otro fabricante (Finder, Omron, Lapp…) con su nombre y dirección; queda guardada.
+- El programa no descarga nada por su cuenta: las descargas las haces tú en cada web, con sus condiciones de uso.
 
 ## Piezas escaneadas
 <!-- palabras: escaneo, escaneada, lidar, iphone, móvil, modelo propio, pieza propia, usdz, obj -->

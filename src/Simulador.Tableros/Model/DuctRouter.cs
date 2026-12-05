@@ -180,6 +180,7 @@ public static class DuctRouter
     /// <summary>Calcula el recorrido y la longitud de todos los conductores.</summary>
     public static List<WireRoute> Route(PanelDocument doc)
     {
+        WireGauge.Apply(doc);
         var routes = new List<WireRoute>();
         foreach (var w in doc.Wires)
         {

@@ -5,13 +5,15 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Simulador.Circuitos.Catalog;
 using Simulador.Core.Libraries.Model;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Circuitos.Pcb;
 
 public enum PcbTool { Select, Track }
 
 /// <summary>
-/// Lienzo del editor de placas. Rueda = zoom, botón derecho o central arrastrando = desplazar.
+/// Lienzo del editor de placas. Rueda = zoom; botón derecho o central arrastrando, o el izquierdo sobre una zona vacía, = desplazar.
 /// Teclas: R girar, X pista, Supr borrar, Espacio cambia la forma de la esquina, Esc cancelar, Ctrl+Z / Ctrl+Y.
 /// </summary>
 public sealed class PcbCanvas : Control
@@ -157,6 +159,7 @@ public sealed class PcbCanvas : Control
     public void RotateSelected()
     {
         if (Selected is not PcbFootprint f) return;
+        if (f.LockPosition) { Status?.Invoke(this, ObjectLock.Describe(f, f.Reference)); return; }
         Checkpoint();
         f.Rotation = (f.Rotation + 90) % 360;
         Changed();
@@ -224,9 +227,8 @@ public sealed class PcbCanvas : Control
         if (point.Properties.IsMiddleButtonPressed ||
             (point.Properties.IsRightButtonPressed && !(_tool == PcbTool.Track && _trackStart is not null)))
         {
-            _panStart = point.Position;
-            _panOrigin = _offset;
-            e.Pointer.Capture(this);
+            StartPan(e, point.Position);
+            _rightPress = point.Properties.IsRightButtonPressed && _tool != PcbTool.Track ? point.Position : null;
             return;
         }
 
@@ -261,7 +263,9 @@ public sealed class PcbCanvas : Control
                 return world.X >= a.X && world.X <= b.X && world.Y >= a.Y && world.Y <= b.Y;
             });
             Select(hit);
-            if (hit is PcbFootprint f)
+            if (hit is PcbFootprint { LockPosition: true } lf)
+                Status?.Invoke(this, ObjectLock.Describe(lf, string.IsNullOrEmpty(lf.Reference) ? "La huella" : lf.Reference));
+            else if (hit is PcbFootprint f)
             {
                 _dragging = true;
                 _dragStart = Snap(world, PlaceGrid);
@@ -269,7 +273,17 @@ public sealed class PcbCanvas : Control
                 Checkpoint();
                 e.Pointer.Capture(this);
             }
+            else if (hit is null)
+                StartPan(e, point.Position); // zona vacía: arrastrando se mueve la vista
         }
+    }
+
+    private void StartPan(PointerPressedEventArgs e, Point at)
+    {
+        _panStart = at;
+        _panOrigin = _offset;
+        Cursor = new Cursor(StandardCursorType.SizeAll);
+        e.Pointer.Capture(this);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -298,9 +312,35 @@ public sealed class PcbCanvas : Control
             if (Selected is PcbFootprint f && f.Position != _dragOrigin) Changed();
             else _undo.TryPop(out _);
         }
+        if (_panStart is not null) Cursor = null;
         _panStart = null;
         e.Pointer.Capture(null);
+        // Clic derecho quieto sobre una huella: menú para bloquearla (arrastrando, se mueve la vista).
+        if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
+        {
+            _rightPress = null;
+            var p = e.GetPosition(this);
+            var world = ToWorld(p);
+            if (Math.Abs(p.X - rp.X) + Math.Abs(p.Y - rp.Y) < 5 && FootprintAt(world) is { } target)
+            {
+                Select(target);
+                LockUi.Menu(string.IsNullOrEmpty(target.Reference) ? target.FootprintName : target.Reference, [target], what =>
+                {
+                    Changed();
+                    Status?.Invoke(this, what);
+                }, hasSize: false, before: Checkpoint).Open(this);
+            }
+        }
     }
+
+    /// <summary>Dónde se pulsó el botón derecho: si se suelta sin mover sobre una huella, sale su menú.</summary>
+    private Point? _rightPress;
+
+    private PcbFootprint? FootprintAt(Vec2 world) => _doc.Footprints.AsEnumerable().Reverse().FirstOrDefault(f =>
+    {
+        var (a, b) = FootprintTransform.Bounds(f);
+        return world.X >= a.X && world.X <= b.X && world.Y >= a.Y && world.Y <= b.Y;
+    });
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -403,6 +443,12 @@ public sealed class PcbCanvas : Control
                 var red = new Pen(new SolidColorBrush(Color.Parse("#FF3B3B")), Math.Max(0.2, px * 2));
                 foreach (var v in _drc) ctx.DrawEllipse(null, red, P(v.Position), 1.2, 1.2);
             }
+        }
+        foreach (var f in _doc.Footprints.Where(x => x.LockPosition))
+        {
+            var (min, max) = FootprintTransform.Bounds(f);
+            var tr = ToScreen(new Vec2(max.X, min.Y));
+            LockUi.DrawBadge(ctx, new Point(tr.X + 4, tr.Y - 14), f, 10);
         }
     }
 

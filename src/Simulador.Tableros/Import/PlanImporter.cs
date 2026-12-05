@@ -299,6 +299,8 @@ public static partial class PlanImporter
                          (doc.Enclosure.FanFlow > 0 ? $", ventilador de {N(doc.Enclosure.FanFlow)} m³/h." : ", sin ventilador."));
         result.Notes.Add("Los dibujos del PDF no se leen, solo su texto: revisa que no falte ningún aparato ni conexión.");
         doc.ImportNotes.AddRange(result.Notes);
+        // Se guarda lo leído para poder recolocar en otro armario o enlazar aparatos a mano más tarde.
+        PlanLinker.Attach(doc, PlanReference.From(doc, plan.FileName), linkAll: true);
         return result;
     }
 

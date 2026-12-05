@@ -36,8 +36,17 @@ public sealed class OrbitCamera
         if (list.Count == 0) { Target = Vec3.Zero; Distance = 250; Changed?.Invoke(); return; }
         var min = list.Select(m => m.Bounds().Min).Aggregate(Vec3.Min);
         var max = list.Select(m => m.Bounds().Max).Aggregate(Vec3.Max);
+        FitBox(min, max);
+    }
+
+    /// <summary>
+    /// Encuadra una caja para que llene la vista (en primer plano), sin cambiar el ángulo. <paramref name="tightness"/>
+    /// = distancia en diagonales de la caja: 1 deja poco margen; 2 la deja pequeña en el centro.
+    /// </summary>
+    public void FitBox(Vec3 min, Vec3 max, double tightness = 1.0)
+    {
         Target = (min + max) / 2;
-        Distance = Math.Max(20, (max - min).Length * 2.0);
+        Distance = Math.Clamp((max - min).Length * tightness, 20, 20000);
         Changed?.Invoke();
     }
 
@@ -60,7 +69,7 @@ public sealed class OrbitCamera
 
     public void Zoom(double wheelDelta)
     {
-        Distance = Math.Clamp(Distance * Math.Pow(0.88, wheelDelta), 5, 5000);
+        Distance = Math.Clamp(Distance * Math.Pow(0.88, wheelDelta), 5, 20000);
         Changed?.Invoke();
     }
 

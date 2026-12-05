@@ -2,13 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Simulador.Cad3D.Geometry.Templates;
+using Simulador.Ui;
 
 namespace Simulador.Cad3D.Views;
 
 /// <summary>Diálogo para crear una caja con tapa a partir de sus medidas interiores.</summary>
 internal sealed class EnclosureDialog : Window
 {
-    private readonly Dictionary<string, NumericUpDown> _fields = new();
+    private readonly Dictionary<string, CampoNumerico> _fields = new();
 
     public EnclosureDialog()
     {
@@ -25,7 +26,7 @@ internal sealed class EnclosureDialog : Window
             int row = grid.RowDefinitions.Count;
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var tb = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 8, 3) };
-            var nud = new NumericUpDown { Value = (decimal)value, Minimum = (decimal)min, Maximum = 2000, Increment = (decimal)step, FormatString = "0.##", Margin = new Thickness(0, 3) };
+            var nud = new CampoNumerico { Value = (decimal)value, Minimum = (decimal)min, Maximum = 2000, Increment = (decimal)step, FormatString = "0.##", Margin = new Thickness(0, 3) };
             Grid.SetRow(tb, row); Grid.SetRow(nud, row); Grid.SetColumn(nud, 1);
             grid.Children.Add(tb); grid.Children.Add(nud);
             _fields[key] = nud;

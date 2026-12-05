@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Simulador.Core\Simulador.Core.csproj" />
     <ProjectReference Include="..\Simulador.Electrico.Engine\Simulador.Electrico.Engine.csproj" />
+    <ProjectReference Include="..\Simulador.Ui\Simulador.Ui.csproj" />
   </ItemGroup>
   <!-- Librerías de fabricante en paquetes .edz (modelos 3D con medidas de las fichas): van junto al ejecutable. -->
   <ItemGroup>
@@ -20,5 +21,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Simulador.Tableros.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Bloquear posición/tamaño: menú y candado comunes a los editores. -->
+    <Compile Include="..\Shared\LockUi.cs" Link="Shared\LockUi.cs" />
   </ItemGroup>
 </Project>

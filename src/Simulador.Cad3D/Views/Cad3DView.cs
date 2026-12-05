@@ -13,6 +13,7 @@ using Simulador.Cad3D.Geometry.Templates;
 using Simulador.Cad3D.Rendering;
 using Simulador.Core.Model3D;
 using Simulador.Core.Modules;
+using Simulador.Ui;
 
 namespace Simulador.Cad3D.Views;
 
@@ -23,6 +24,7 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
     private IGeometryKernel _kernel;
     private DocumentEvaluator _evaluator;
     private readonly ViewportHost _viewport = new();
+    private readonly Button _planeButton = new() { Margin = new Thickness(0, 0, 6, 6) };
     private bool _pendingFit;
     private readonly PropertyEditor _properties = new();
     private readonly ListBox _parts = new() { MinHeight = 80 };
@@ -46,6 +48,8 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         _properties.Renamed += RefreshLists;
         _properties.Refresh += OnFeatureSelected;
 
+        ToolTip.SetTip(_planeButton, "Medida del plano de trabajo (el tablero de fondo) y lado de cada cuadro de la rejilla. Las piezas se miden en mm: un cuadro de 10 mm es 1 cm.");
+        _planeButton.Flyout = new Flyout { Content = BuildWorkplaneEditor(), Placement = PlacementMode.BottomEdgeAlignedLeft };
         var toolbar = BuildToolbar();
         SetDock(toolbar, Dock.Top);
         Children.Add(toolbar);
@@ -115,7 +119,9 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
                 B("Importar escaneo…", ImportScanAsync, "Pieza escaneada con el móvil (LiDAR o fotos): OBJ, STL, PLY, GLB o USDZ"),
                 B("Guardar como aparato…", SaveAsDeviceAsync, "Guarda la pieza seleccionada en la librería de Tableros eléctricos para usarla en el panel"),
                 new Border { Width = 1, Height = 22, Background = Brushes.Gray, Opacity = 0.4, Margin = new Thickness(4, 0, 10, 6) },
-                S("Encuadrar", _viewport.FitAll),
+                _planeButton,
+                S("Encuadrar", _viewport.FitAll, "Ver el plano de trabajo y las piezas en primer plano"),
+                S("Acercar a la pieza", _viewport.FitModel, "Llenar la vista con las piezas (para ver de cerca una pieza pequeña)"),
                 S("Iso", () => _viewport.SetView(-55, 30)),
                 S("Frente", () => _viewport.SetView(-90, 0)),
                 S("Arriba", () => _viewport.SetView(-90, 89)),
@@ -192,6 +198,97 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         return new Border { Width = 260, Child = stack, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(0, 0, 1, 0) };
     }
 
+    private bool _loadingPlane;
+    private readonly ComboBox _planePreset = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly NumericUpDown _planeWidth = new CampoNumerico { Minimum = 10, Maximum = 10000, Increment = 10, FormatString = "0.#", HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly NumericUpDown _planeDepth = new CampoNumerico { Minimum = 10, Maximum = 10000, Increment = 10, FormatString = "0.#", HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ComboBox _planeStep = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly CheckBox _planeGrow = new() { Content = "Agrandar el plano si la pieza no cabe" };
+
+    /// <summary>Medida del plano de trabajo y paso de la rejilla (se guardan en el archivo .cad3d).</summary>
+    private Control BuildWorkplaneEditor()
+    {
+        const string Custom = "A medida";
+        _planePreset.ItemsSource = Workplane.Presets.Select(p => p.Name).Append(Custom).ToList();
+        _planeStep.ItemsSource = Workplane.GridSteps.Select(s => s >= 10 && s % 10 == 0 ? $"{Workplane.Format(s)} ({s:0} mm)" : Workplane.Format(s)).ToList();
+
+        void Apply(bool fit)
+        {
+            if (_loadingPlane) return;
+            var wp = _doc.Workplane;
+            wp.Width = (double)(_planeWidth.Value ?? 220);
+            wp.Depth = (double)(_planeDepth.Value ?? 220);
+            if (_planeStep.SelectedIndex >= 0) wp.GridStep = Workplane.GridSteps[_planeStep.SelectedIndex];
+            wp.AutoGrow = _planeGrow.IsChecked == true;
+            var preset = Workplane.Presets.FirstOrDefault(p => Math.Abs(p.Width - wp.Width) < 1e-6 && Math.Abs(p.Depth - wp.Depth) < 1e-6);
+            wp.Preset = preset.Name ?? "";
+            _loadingPlane = true;
+            _planePreset.SelectedIndex = preset.Name is null ? Workplane.Presets.Count : Workplane.Presets.ToList().IndexOf(preset);
+            _loadingPlane = false;
+            UpdateWorkplane();
+            if (fit) _viewport.FitAll();
+        }
+        _planePreset.SelectionChanged += (_, _) =>
+        {
+            if (_loadingPlane || _planePreset.SelectedIndex < 0 || _planePreset.SelectedIndex >= Workplane.Presets.Count) return;
+            var p = Workplane.Presets[_planePreset.SelectedIndex];
+            _loadingPlane = true;
+            _planeWidth.Value = (decimal)p.Width;
+            _planeDepth.Value = (decimal)p.Depth;
+            _loadingPlane = false;
+            Apply(fit: true);
+        };
+        _planeWidth.ValueChanged += (_, _) => Apply(fit: true);
+        _planeDepth.ValueChanged += (_, _) => Apply(fit: true);
+        _planeStep.SelectionChanged += (_, _) => Apply(fit: false);
+        _planeGrow.IsCheckedChanged += (_, _) => Apply(fit: true);
+
+        TextBlock L(string t) => new() { Text = t, FontSize = 12, Opacity = 0.8, Margin = new Thickness(0, 6, 0, 0) };
+        return new StackPanel
+        {
+            Width = 300,
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = "Plano de trabajo y escala", FontWeight = FontWeight.SemiBold },
+                new TextBlock
+                {
+                    Text = "Es el tablero de fondo, centrado en el origen. Las piezas se miden siempre en milímetros (10 mm = 1 cm); el plano solo sirve de referencia y no se exporta.",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                },
+                L("Medida"),
+                _planePreset,
+                L("Ancho X (mm)"),
+                _planeWidth,
+                L("Fondo Y (mm)"),
+                _planeDepth,
+                L("Cada cuadro de la rejilla mide"),
+                _planeStep,
+                new TextBlock
+                {
+                    Text = "También es el paso de las flechas de posición de las operaciones.",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                },
+                _planeGrow,
+            },
+        };
+    }
+
+    /// <summary>Pone en el editor del plano los valores del documento abierto.</summary>
+    private void LoadWorkplaneEditor()
+    {
+        var wp = _doc.Workplane;
+        _loadingPlane = true;
+        _planeWidth.Value = (decimal)wp.Width;
+        _planeDepth.Value = (decimal)wp.Depth;
+        var i = Workplane.Presets.ToList().FindIndex(p => Math.Abs(p.Width - wp.Width) < 1e-6 && Math.Abs(p.Depth - wp.Depth) < 1e-6);
+        _planePreset.SelectedIndex = i >= 0 ? i : Workplane.Presets.Count;
+        var si = Workplane.GridSteps.ToList().FindIndex(s => Math.Abs(s - wp.GridStep) < 1e-9);
+        _planeStep.SelectedIndex = si >= 0 ? si : Workplane.GridSteps.ToList().IndexOf(10);
+        _planeGrow.IsChecked = wp.AutoGrow;
+        _loadingPlane = false;
+    }
+
     private static Control Docked(Control c, Dock dock) { SetDock(c, dock); return c; }
 
     /// <summary>Órdenes de la barra de menús de arriba.</summary>
@@ -221,7 +318,12 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         yield return new MenuCommand("Importar STEP…", Safe(ImportStepAsync)) { ToolTip = "Añade un modelo STEP a la pieza seleccionada (p. ej. modelos 3D de KiCad)" };
         yield return new MenuCommand("Importar escaneo 3D…", Safe(ImportScanAsync)) { ToolTip = "Pieza escaneada con el móvil (LiDAR o fotos): OBJ, STL, PLY, GLB o USDZ, en metros o en mm" };
         yield return new MenuCommand("Guardar como aparato de tablero…", Safe(SaveAsDeviceAsync)) { ToolTip = "Guarda la pieza seleccionada en la librería de Tableros eléctricos" };
+        yield return new MenuCommand("Cortar", CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => CanCopy };
+        yield return new MenuCommand("Copiar", CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => CanCopy };
+        yield return new MenuCommand("Pegar", Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _clip is not null };
         yield return new MenuCommand("Encuadrar", _viewport.FitAll) { Menu = MenuNames.View };
+        yield return new MenuCommand("Acercar a la pieza", _viewport.FitModel) { Menu = MenuNames.View };
+        yield return new MenuCommand("Plano de trabajo y escala…", () => _planeButton.Flyout?.ShowAt(_planeButton)) { Menu = MenuNames.View };
         yield return new MenuCommand("Vista isométrica", () => _viewport.SetView(-55, 30)) { Menu = MenuNames.View, SeparatorBefore = true };
         yield return new MenuCommand("Vista de frente", () => _viewport.SetView(-90, 0)) { Menu = MenuNames.View };
         yield return new MenuCommand("Vista desde arriba", () => _viewport.SetView(-90, 89)) { Menu = MenuNames.View };
@@ -235,6 +337,7 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         _doc = doc;
         _path = path;
         _meshes.Clear();
+        LoadWorkplaneEditor();
         RefreshLists();
         if (_doc.Parts.Count > 0) _parts.SelectedIndex = 0;
         OnPartSelected();
@@ -338,6 +441,50 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         RefreshLists();
         _features.SelectedIndex = p.Features.IndexOf(copy);
         ScheduleRebuild();
+    }
+
+    // ---------- Copiar y pegar: la operación seleccionada (caja, cilindro…) o, si no hay, la pieza entera ----------
+    private static object? _clip;
+
+    private bool CanCopy => CurrentFeature is not null || CurrentPart is not null;
+
+    private void CopySelection()
+    {
+        if (CurrentFeature is { } f) _clip = f is ExtrudeFeature ex ? ex.Clone() : f.Clone();
+        else if (CurrentPart is { } p) _clip = p.DeepClone();
+        else return;
+        _host.SetStatus(_clip is Part ? "Pieza copiada. Pegar (Ctrl+V) añade otra igual." : "Operación copiada. Pegar (Ctrl+V) la añade a la pieza seleccionada, un poco desplazada.");
+    }
+
+    private void Paste()
+    {
+        switch (_clip)
+        {
+            case Feature f:
+                var copy = f is ExtrudeFeature ex ? ex.Clone() : f.Clone();
+                copy.Position += new Vec3(5, 5, 0);
+                _clip = f is ExtrudeFeature ex2 ? ex2.Clone() : f.Clone();
+                ((Feature)_clip).Position = copy.Position; // el siguiente pegado sale 5 mm más allá
+                AddFeature(copy);
+                break;
+            case Part p:
+                var part = p.DeepClone();
+                part.Name = p.Name + " (copia)";
+                _doc.Parts.Add(part);
+                RefreshLists();
+                _parts.SelectedIndex = _doc.Parts.Count - 1;
+                OnPartSelected();
+                ScheduleRebuild();
+                break;
+        }
+    }
+
+    private void CutSelection()
+    {
+        if (!CanCopy) return;
+        bool feature = CurrentFeature is not null;
+        CopySelection();
+        if (feature) DeleteFeature(); else DeletePart();
     }
 
     private void DeleteFeature()
@@ -469,6 +616,24 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
             catch { /* medidas no válidas mientras se escribe */ }
         }
         _viewport.SetItems(items);
+        UpdateWorkplane(items);
+    }
+
+    /// <summary>Plano de fondo con la medida del documento (agrandado si la pieza no cabe) y su escala.</summary>
+    private void UpdateWorkplane(IReadOnlyList<RenderItem>? items = null)
+    {
+        var meshes = (items ?? Array.Empty<RenderItem>()).Where(i => !i.Overlay && i.Mesh.Vertices.Count > 0).Select(i => i.Mesh.Bounds()).ToList();
+        if (items is null)
+            meshes = _doc.Parts.Where(p => p.Visible).Select(p => _meshes.GetValueOrDefault(p)).OfType<Mesh>()
+                .Where(m => m.Vertices.Count > 0).Select(m => m.Bounds()).ToList();
+        var min = meshes.Count > 0 ? meshes.Select(b => b.Min).Aggregate(Vec3.Min) : Vec3.Zero;
+        var max = meshes.Count > 0 ? meshes.Select(b => b.Max).Aggregate(Vec3.Max) : Vec3.Zero;
+        var wp = _doc.Workplane;
+        var (w, d) = wp.Effective(min, max, meshes.Count > 0);
+        _viewport.SetWorkplane(w, d, wp.GridStep);
+        _properties.PositionStep = wp.GridStep;
+        bool grown = w > wp.Width + 1e-6 || d > wp.Depth + 1e-6;
+        _planeButton.Content = $"📐 Plano {Workplane.Format(w)} × {Workplane.Format(d)} · cuadro {Workplane.Format(wp.GridStep)}" + (grown ? " (agrandado)" : "");
     }
 
     // ---------- Archivos ----------

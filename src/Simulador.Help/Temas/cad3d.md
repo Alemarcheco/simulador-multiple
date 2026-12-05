@@ -13,7 +13,19 @@ Diseña piezas para imprimir en 3D. Cada pieza es una lista de **operaciones** e
 3. Selecciona una operación en **Operaciones (en orden)** y cambia a la derecha sus medidas (en mm), su posición y si **suma**, **resta** o **interseca**.
 4. Ordena con subir y bajar en el historial, `Duplicar` copia y `Eliminar` borra.
 
-Vistas rápidas: `Frente`, `Lado`, `Arriba`, `Iso` y `Encuadrar` (también en el menú **Ver**). Ratón: izquierdo gira, derecho desplaza, rueda acerca.
+Vistas rápidas: `Frente`, `Lado`, `Arriba`, `Iso`, `Encuadrar` y `Acercar a la pieza` (también en el menú **Ver**). Ratón: izquierdo gira, derecho desplaza, rueda acerca.
+
+## Plano de trabajo y escala
+<!-- contexto: Plano de trabajo -->
+<!-- palabras: plano, tablero, escala, medida, rejilla, cuadro, milimetro, centimetro, cama, impresora, a4, proporcion, encuadrar, acercar -->
+El tablero de fondo es el **plano de trabajo**: una rejilla centrada en el origen con su medida escrita en los bordes (en ámbar) y, abajo a la izquierda, la escala: «cada cuadro 1 cm (10 mm)». Las piezas se miden siempre en **milímetros** (10 mm = 1 cm), así que el plano sirve para ver de un vistazo cuánto ocupa la pieza.
+
+Pulsa el botón `📐 Plano…` de la barra (o **Ver › Plano de trabajo y escala…**) para elegir:
+- **Medida**: camas de impresora habituales (220 × 220, 250 × 210, 256 × 256, 300 × 300…), hoja A4 o A3, o el ancho y fondo que quieras en mm.
+- **Cada cuadro de la rejilla mide**: 0,5 mm, 1 mm, 2 mm, 5 mm, 1 cm, 2 cm, 5 cm o 10 cm. Es también el paso de las flechas de **Posición** de las operaciones.
+- **Agrandar el plano si la pieza no cabe**: si la pieza se sale, el plano crece (nunca se encoge la pieza) y el botón dice «agrandado».
+
+La medida del plano se guarda en el archivo `.cad3d` y no se exporta. Al abrir un diseño la vista encuadra el plano y las piezas en primer plano. `Encuadrar` vuelve a esa vista; `Acercar a la pieza` llena la vista solo con la pieza, para ver de cerca una pieza pequeña.
 
 ## Dibujar un boceto (perfil 2D)
 <!-- palabras: boceto, sketch, perfil, extrusion, revolucion, puntos, cotas, arco, redondear esquina, rejilla, poligono, circulo, rectangulo -->

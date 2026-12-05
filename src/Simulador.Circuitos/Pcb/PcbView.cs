@@ -143,7 +143,7 @@ public sealed class PcbView : DockPanel, IMenuSource
             _canvas.Checkpoint();
             var doc = _canvas.Document;
             foreach (var f in doc.Footprints)
-                if (copy.Footprints.FirstOrDefault(c => c.Id == f.Id) is { } c) { f.Position = c.Position; f.Rotation = c.Rotation; }
+                if (!f.LockPosition && copy.Footprints.FirstOrDefault(c => c.Id == f.Id) is { } c) { f.Position = c.Position; f.Rotation = c.Rotation; }
             doc.Tracks = copy.Tracks;
             doc.BoardWidth = copy.BoardWidth;
             doc.BoardHeight = copy.BoardHeight;

@@ -13,5 +13,6 @@
     <ProjectReference Include="..\Simulador.Cad3D.Geometry\Simulador.Cad3D.Geometry.csproj" />
     <!-- Para leer placas (.placa) y crear cajas a medida. -->
     <ProjectReference Include="..\Simulador.Circuitos\Simulador.Circuitos.csproj" />
+    <ProjectReference Include="..\Simulador.Ui\Simulador.Ui.csproj" />
   </ItemGroup>
 </Project>

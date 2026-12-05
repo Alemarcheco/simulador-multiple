@@ -15,7 +15,8 @@ public static class AutoPlacer
 
     public static void Place(PcbDocument doc, int iterations = 4000, int seed = 1)
     {
-        var parts = doc.Footprints.Where(f => f.Definition is not null).ToList();
+        // Las huellas bloqueadas se quedan donde están.
+        var parts = doc.Footprints.Where(f => f.Definition is not null && !f.LockPosition).ToList();
         if (parts.Count == 0) return;
         doc.Tracks.Clear();
 

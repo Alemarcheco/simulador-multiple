@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Simulador.Core.Editing;
 using Simulador.Core.Libraries.Model;
 
 namespace Simulador.Circuitos.Schematic;
@@ -8,7 +9,7 @@ namespace Simulador.Circuitos.Schematic;
 // Los símbolos de librería usan Y hacia arriba; SymbolTransform hace la conversión.
 
 /// <summary>Un componente colocado en el esquema.</summary>
-public sealed class PlacedSymbol
+public sealed class PlacedSymbol : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>"Libreria:Nombre" del símbolo.</summary>
@@ -21,6 +22,10 @@ public sealed class PlacedSymbol
     public bool Mirror { get; set; }
     /// <summary>Huella para el PCB ("Libreria:Nombre"). Vacía = la del símbolo.</summary>
     public string Footprint { get; set; } = "";
+    /// <summary>Bloqueado con clic derecho: no se mueve ni gira.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Tamaño fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     /// <summary>Definición resuelta desde el catálogo (no se guarda en el archivo).</summary>
     [JsonIgnore] public SymbolDefinition? Symbol { get; set; }
@@ -39,10 +44,14 @@ public sealed class Wire
 }
 
 /// <summary>Etiqueta de red: todos los puntos con la misma etiqueta quedan unidos.</summary>
-public sealed class NetLabel
+public sealed class NetLabel : ILockable
 {
     public string Name { get; set; } = "";
     public Vec2 Position { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve ni gira.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Tamaño fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 }
 
 /// <summary>Documento de esquema (archivo .esquema).</summary>

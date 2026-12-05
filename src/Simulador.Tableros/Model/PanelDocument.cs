@@ -1,3 +1,4 @@
+using Simulador.Core.Editing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Simulador.Electrico.Engine.Model;
@@ -25,12 +26,22 @@ public sealed class PanelDocument
     public Schematic? Schematic { get; set; }
     /// <summary>Informe de la importación desde un plano PDF (lo encontrado y lo supuesto). Vacío si no viene de un PDF.</summary>
     public List<string> ImportNotes { get; set; } = [];
+    /// <summary>Plano eléctrico importado (aparatos, bornes e hilos) con el que se enlazan los aparatos. null = sin plano.</summary>
+    public PlanReference? Plan { get; set; }
     /// <summary>
     /// Reserva de cable en cada conexión (mm): el lazo que se deja junto al borne (el hilo pasa un poco más allá y
     /// vuelve) para poder rehacer la punta o cambiar el aparato sin tender un hilo nuevo. 0 = sin reserva.
     /// </summary>
     public double WireReserve { get; set; } = DefaultWireReserve;
     public const double DefaultWireReserve = 80;
+    /// <summary>Cómo se escriben y se piden los calibres: mm² (IEC) o AWG/kcmil.</summary>
+    public GaugeUnit GaugeUnit { get; set; } = GaugeUnit.Mm2;
+    /// <summary>Qué se pone en las puntas que van a bornes: punteras, horquillas u ojales.</summary>
+    public TerminalStyle TerminalStyle { get; set; } = TerminalStyle.Puntera;
+    /// <summary>Calibre (mm²) que el usuario fija para cada tipo de hilo. Sin entrada = el calculado desde el esquema.</summary>
+    public Dictionary<WireKind, double> SectionByKind { get; set; } = [];
+    /// <summary>Calibre (mm²) que el usuario fija para un potencial (número de hilo). Manda sobre el del tipo.</summary>
+    public Dictionary<string, double> SectionByWire { get; set; } = [];
 
     public PanelDevice? FindDevice(Guid id) => Devices.FirstOrDefault(d => d.Id == id);
     public PanelDevice? FindTag(string tag) => Devices.FirstOrDefault(d => string.Equals(d.Tag, tag, StringComparison.OrdinalIgnoreCase));
@@ -151,7 +162,7 @@ public sealed class Enclosure
 }
 
 /// <summary>Carril DIN de 35 mm, horizontal. (X, Y) = esquina superior izquierda sobre la placa.</summary>
-public sealed class DinRail
+public sealed class DinRail : ILockable
 {
     public const double RailHeight = 35;
 
@@ -162,14 +173,22 @@ public sealed class DinRail
     /// <summary>En la placa trasera (armario de doble frente).</summary>
     public bool Rear { get; set; }
 
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
+
     [JsonIgnore] public double CenterY => Y + RailHeight / 2;
 }
 
 /// <summary>Forma de la canaleta: ranurada (la de siempre), de dedos estrechos, cerrada o bandeja metálica.</summary>
 public enum DuctStyle { Ranurada, RanuradaFina, Cerrada, BandejaPerforada, BandejaRejilla }
 
+/// <summary>Corte de la punta de una canaleta (o de su tapa) en una esquina.</summary>
+public enum DuctCut { Recto, Diagonal }
+
 /// <summary>Canaleta ranurada. (X, Y) = esquina superior izquierda; Length a lo largo, Width de ancho en la placa.</summary>
-public sealed class Duct
+public sealed class Duct : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public double X { get; set; }
@@ -185,6 +204,19 @@ public sealed class Duct
     public DuctStyle Style { get; set; }
     /// <summary>Color (ARGB). null = gris RAL 7030 de serie.</summary>
     public uint? Color { get; set; }
+    /// <summary>
+    /// Corte de cada punta (inicio = X/Y, fin = X/Y + largo) cuando se une en esquina con otra canaleta: recto o en
+    /// diagonal (inglete a 45°). El de la canaleta y el de la tapa se eligen por separado (ver <see cref="DuctJoints"/>).
+    /// </summary>
+    public DuctCut StartCut { get; set; }
+    public DuctCut EndCut { get; set; }
+    public DuctCut CoverStartCut { get; set; }
+    public DuctCut CoverEndCut { get; set; }
+
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     [JsonIgnore] public DuctModel? Model => DuctCatalog.Find(Reference);
     [JsonIgnore] public double W => Vertical ? Width : Length;
@@ -243,7 +275,7 @@ public sealed class DeviceTerminal
 /// son un solo contactor). En la placa (X, Y) es la esquina superior izquierda; en la puerta, también, medida desde
 /// la esquina superior izquierda de la puerta.
 /// </summary>
-public sealed class PanelDevice
+public sealed class PanelDevice : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Tag { get; set; } = "";
@@ -271,6 +303,24 @@ public sealed class PanelDevice
     public bool Rear { get; set; }
     /// <summary>Caudal de aire (m³/h) de un ventilador con filtro; 0 en lo demás.</summary>
     public double AirFlow { get; set; }
+    /// <summary>Designación del aparato del plano con el que está enlazado (ver <see cref="PlanLinker"/>). null = sin enlazar.</summary>
+    public string? PlanTag { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve (ni lo mueve «Distribuir»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Bloqueado con clic derecho: no cambia de tamaño.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
+
+    /// <summary>
+    /// Giro del modelo 3D en grados alrededor de X (a lo ancho), Y (hacia fuera de la placa) y Z (vertical), en ese
+    /// orden. Sirve para los modelos de fabricante que vienen con otra cara contra la placa. Ancho, alto y fondo son
+    /// los del modelo ya girado.
+    /// </summary>
+    public double RotX { get; set; }
+    public double RotY { get; set; }
+    public double RotZ { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRotated => RotX % 360 != 0 || RotY % 360 != 0 || RotZ % 360 != 0;
 
     public DeviceTerminal? Terminal(string label) =>
         Terminals.FirstOrDefault(t => t.Label == label) ?? Terminals.FirstOrDefault(t => string.Equals(t.Label, label, StringComparison.OrdinalIgnoreCase));
@@ -300,6 +350,8 @@ public sealed class PanelWire
     public WireEnd To { get; set; } = new("", "");
     public WireKind Kind { get; set; }
     public double Section { get; set; } = 1;
+    /// <summary>Sección calculada desde el esquema (mm²), antes de aplicar el calibre que pide el usuario. 0 = aún sin calcular.</summary>
+    public double AutoSection { get; set; }
     public string Color { get; set; } = "Rojo";
     /// <summary>Longitud por las canaletas más la reserva de las puntas (mm). Lo rellena <see cref="DuctRouter"/>.</summary>
     public double Length { get; set; }

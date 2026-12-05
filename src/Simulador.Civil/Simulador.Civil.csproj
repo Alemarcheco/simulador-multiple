@@ -11,8 +11,13 @@
   <ItemGroup>
     <ProjectReference Include="..\Simulador.Core\Simulador.Core.csproj" />
     <ProjectReference Include="..\Simulador.Electrico.Engine\Simulador.Electrico.Engine.csproj" />
+    <ProjectReference Include="..\Simulador.Ui\Simulador.Ui.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Simulador.Civil.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Bloquear posición/tamaño: menú y candado comunes a los editores. -->
+    <Compile Include="..\Shared\LockUi.cs" Link="Shared\LockUi.cs" />
   </ItemGroup>
 </Project>

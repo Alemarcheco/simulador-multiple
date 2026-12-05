@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Simulador.Core.Editing;
 using Simulador.Core.Libraries.Model;
 
 namespace Simulador.Circuitos.Pcb;
@@ -16,7 +17,7 @@ public static class Layers
 }
 
 /// <summary>Componente colocado en la placa.</summary>
-public sealed class PcbFootprint
+public sealed class PcbFootprint : ILockable
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Reference { get; set; } = "";
@@ -26,6 +27,10 @@ public sealed class PcbFootprint
     public double Rotation { get; set; }
     /// <summary>Red de cada pad, por número de pad (viene del esquema).</summary>
     public Dictionary<string, string> PadNets { get; set; } = [];
+    /// <summary>Bloqueado con clic derecho: no se mueve ni gira (tampoco con «Colocar automáticamente»).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>La huella tiene tamaño fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     [JsonIgnore] public FootprintDefinition? Definition { get; set; }
 }

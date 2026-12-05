@@ -40,7 +40,8 @@ public sealed class PanelScene
     /// collarín de un piloto, maneta de un magnetotérmico…), para las vistas previas de la librería. Mismos ejes que el
     /// tablero: X ancho, el frente mirando hacia −Y, Z arriba; en metros, con el aparato desde el origen.
     /// </summary>
-    public static PanelScene Device(PanelDevice device)
+    /// <param name="mountingSurface">Dibuja detrás un trozo de placa, para ver qué cara del aparato queda contra ella.</param>
+    public static PanelScene Device(PanelDevice device, bool mountingSurface = false)
     {
         var s = new PanelScene();
         // Una copia en (0, 0) para no tocar el aparato de nadie.
@@ -48,7 +49,14 @@ public sealed class PanelScene
         (d.X, d.Y) = (0, 0);
         var h = d.Height / 1000;
         if (d.Location == DeviceLocation.Plate || d.Location == DeviceLocation.Field)
+        {
             s.PlateDevice(d, (x, y, depth) => new Vector3((float)(x / 1000), (float)-depth, (float)(h - y / 1000)));
+            if (mountingSurface)
+            {
+                var m = (float)Math.Max(0.01, Math.Max(d.Width, d.Height) / 4000);
+                s.Box(new Vector3(-m, 0.0005f, -m), new Vector3((float)(d.Width / 1000) + m, 0.0035f, (float)h + m), 0xFFB8BEC6);
+            }
+        }
         else
             // Puerta y caras de la envolvente: la cara exterior de la chapa en Y = −20 mm, como la puerta cerrada.
             s.DoorDevice(new Basis(Vector3.Zero, Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ), d, h);
@@ -153,7 +161,7 @@ public sealed class PanelScene
             Box(Vector3.Min(a, b), Vector3.Max(a, b), RailColor);
         }
         var ducts = doc.DuctsOf(rear).ToList();
-        foreach (var k in ducts) DuctModel3D(k, P, o.ShowDuctCovers);
+        foreach (var k in ducts) DuctModel3D(k, P, o.ShowDuctCovers, DuctJoints.Shape(doc, k, false), DuctJoints.Shape(doc, k, true));
 
         foreach (var d in doc.PlateOf(rear)) PlateDevice(d, P);
 
@@ -384,8 +392,7 @@ public sealed class PanelScene
         // Modelo 3D de la librería de fabricante (paquete .edz), ajustado a la medida del aparato.
         if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
         {
-            var (mesh, sx) = MeshFor(d, item, fullMesh);
-            double sz = d.Height / Math.Max(1e-6, item.Height);
+            var (mesh, sx, sz) = Oriented(d, item, fullMesh);
             Vector3 M(Vector3 v) => P(d.X + v.X * sx, d.Y + d.Height - v.Z * sz, rail + v.Y / 1000);
             foreach (var (a, b, c, color) in mesh.Triangles) Triangles.Add(new Triangle(M(a), M(b), M(c), color));
             Labels.Add((P(d.X + d.Width / 2, d.Y + d.Height / 2, rail + mesh.Max.Y / 1000 + 0.015), d.Tag));
@@ -532,10 +539,29 @@ public sealed class PanelScene
     internal static (DeviceMesh Mesh, double ScaleX, double ScaleZ)? WallMesh(PanelDevice d)
     {
         if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
+            return Oriented(d, item, fullMesh);
+        if (GenericWallMesh(d) is not { } m) return null;
+        return (m, d.Width / Math.Max(1e-6, m.Max.X), d.Height / Math.Max(1e-6, m.Max.Z));
+    }
+
+    /// <summary>
+    /// Modelo de fabricante con el giro que le puso el usuario y su escala a lo ancho y a lo alto. Sin giro, como
+    /// siempre (con el trozo que toca si es un módulo de un equipo de varios).
+    /// </summary>
+    internal static (DeviceMesh Mesh, double ScaleX, double ScaleZ) Oriented(PanelDevice d, CatalogItem item, DeviceMesh fullMesh)
+    {
+        if (!d.IsRotated)
         {
             var (mesh, sx) = MeshFor(d, item, fullMesh);
             return (mesh, sx, d.Height / Math.Max(1e-6, item.Height));
         }
+        var r = DeviceOrientation.Rotate(fullMesh, d.RotX, d.RotY, d.RotZ);
+        return (r, d.Width / Math.Max(1e-6, r.Size.X), d.Height / Math.Max(1e-6, r.Size.Z));
+    }
+
+    /// <summary>Malla hecha a medida de un accesorio genérico de envolvente (ventilador, rejilla, prensaestopas); null en lo demás.</summary>
+    private static DeviceMesh? GenericWallMesh(PanelDevice d)
+    {
         if (!DeviceLibrary.IsEnclosureAccessory(d.Kind)) return null;
         var key = $"{d.Kind}|{d.Width:0.#}|{d.Height:0.#}|{d.Depth:0.#}";
         lock (GenericMeshes)
@@ -552,7 +578,7 @@ public sealed class PanelScene
                 };
                 GenericMeshes[key] = m;
             }
-            return (m, d.Width / Math.Max(1e-6, m.Max.X), d.Height / Math.Max(1e-6, m.Max.Z));
+            return m;
         }
     }
 
@@ -587,12 +613,50 @@ public sealed class PanelScene
     /// Canaleta o bandeja con su forma: fondo, paredes con las ranuras entre dedos (oscuras), tapa; la bandeja
     /// perforada sin tapa y con agujeros; la de rejilla, de varillas.
     /// </summary>
-    private void DuctModel3D(Duct k, Func<double, double, double, Vector3> P, bool cover = true)
+    private void DuctModel3D(Duct k, Func<double, double, double, Vector3> P, bool cover = true,
+        DuctJoints.Ends? bodyEnds = null, DuctJoints.Ends? coverEnds = null)
     {
         double L = k.Length, Wd = k.Width, dd = k.Depth / 1000;
         var color = k.Color ?? DuctColor;
+        // Puntas: rectas (0 y L) o cortadas en diagonal en una esquina; la tapa puede ir distinta que la canaleta.
+        var be = bodyEnds ?? new DuctJoints.Ends(0, 0, L, L);
+        var ce = coverEnds ?? be;
+        double S(double b) => be.StartAt(b, Wd);
+        double E(double b) => be.EndAt(b, Wd);
         // a = a lo largo, b = a lo ancho (mm), h = altura sobre la placa (m).
         Vector3 Pt(double a, double b, double h) => k.Vertical ? P(k.X + b, k.Y + a, h) : P(k.X + a, k.Y + b, h);
+        // Pieza a lo largo con sus puntas cortadas como las de la canaleta (o la tapa).
+        void T(DuctJoints.Ends en, double b0, double b1, double h0, double h1, uint c)
+        {
+            double s0 = en.StartAt(b0, Wd), s1 = en.StartAt(b1, Wd), e0 = en.EndAt(b0, Wd), e1 = en.EndAt(b1, Wd);
+            Vector3 p0 = Pt(s0, b0, h0), p1 = Pt(e0, b0, h0), p2 = Pt(e1, b1, h0), p3 = Pt(s1, b1, h0);
+            Vector3 q0 = Pt(s0, b0, h1), q1 = Pt(e0, b0, h1), q2 = Pt(e1, b1, h1), q3 = Pt(s1, b1, h1);
+            Quad(p0, p1, q1, q0, c);
+            Quad(p1, p2, q2, q1, c);
+            Quad(p2, p3, q3, q2, c);
+            Quad(p3, p0, q0, q3, c);
+            Quad(q0, q1, q2, q3, c);
+            Quad(p3, p2, p1, p0, c);
+        }
+        void TB(double b0, double b1, double h0, double h1, uint c) => T(be, b0, b1, h0, h1, c);
+        // Tramo de a lo ancho (en «a») que queda dentro de la canaleta, o null si cae fuera por el corte.
+        (double B0, double B1)? Across(double a, double b0, double b1)
+        {
+            double lo = b0, hi = b1;
+            foreach (var (f0, f1, start) in new[] { (S(b0), S(b1), true), (E(b0), E(b1), false) })
+            {
+                if (Math.Abs(f1 - f0) < 1e-9)
+                {
+                    if (start ? a < f0 : a > f0) return null;
+                    continue;
+                }
+                // Punto del corte en ese «a»; según hacia dónde va la diagonal, se queda un lado u otro.
+                var bc = b0 + (a - f0) / (f1 - f0) * (b1 - b0);
+                var keepAbove = start ? f1 < f0 : f1 > f0;
+                if (keepAbove) lo = Math.Max(lo, bc); else hi = Math.Min(hi, bc);
+            }
+            return hi - lo > 0.5 ? (lo, hi) : null;
+        }
         void B(double a0, double a1, double b0, double b1, double h0, double h1, uint c)
         {
             var p = Pt(a0, b0, h0);
@@ -601,6 +665,7 @@ public sealed class PanelScene
         }
         void Q(double a0, double a1, double b, double h0, double h1, uint c) => Quad(Pt(a0, b, h0), Pt(a1, b, h0), Pt(a1, b, h1), Pt(a0, b, h1), c);
         void QFloor(double a0, double a1, double b0, double b1, double h, uint c) => Quad(Pt(a0, b0, h), Pt(a1, b0, h), Pt(a1, b1, h), Pt(a0, b1, h), c);
+        double aMin = Math.Min(be.S0, be.SW), aMax = Math.Max(be.E0, be.EW);
 
         var model = k.Model;
         switch (k.Style)
@@ -611,15 +676,16 @@ public sealed class PanelScene
                 const double t = 4;
                 var wire = color;
                 foreach (var b in new[] { 0.0, Wd * 0.25, Wd * 0.5, Wd * 0.75, Wd - t })
-                    B(0, L, b, b + t, 0, t / 1000, wire);
-                B(0, L, 0, t, dd - t / 1000, dd, wire);
-                B(0, L, Wd - t, Wd, dd - t / 1000, dd, wire);
+                    TB(b, b + t, 0, t / 1000, wire);
+                TB(0, t, dd - t / 1000, dd, wire);
+                TB(Wd - t, Wd, dd - t / 1000, dd, wire);
                 var pitch = model?.Pitch > 0 ? model.Pitch : 50;
-                for (var a = pitch / 2; a < L; a += pitch)
+                for (var a = aMin + pitch / 2; a < aMax; a += pitch)
                 {
-                    B(a - t / 2, a + t / 2, 0, Wd, 0, t / 1000, wire);
-                    B(a - t / 2, a + t / 2, 0, t, 0, dd, wire);
-                    B(a - t / 2, a + t / 2, Wd - t, Wd, 0, dd, wire);
+                    if (Across(a, 0, Wd) is not { } x) continue;
+                    B(a - t / 2, a + t / 2, x.B0, x.B1, 0, t / 1000, wire);
+                    if (x.B0 < t) B(a - t / 2, a + t / 2, 0, t, 0, dd, wire);
+                    if (x.B1 > Wd - t) B(a - t / 2, a + t / 2, Wd - t, Wd, 0, dd, wire);
                 }
                 break;
             }
@@ -627,40 +693,51 @@ public sealed class PanelScene
             {
                 // Chapa en U de 1 mm, sin tapa, con agujeros alargados en el fondo y en las alas.
                 var hole = AccessoryMeshes.Shade(color, 0.35);
-                B(0, L, 0, Wd, 0, 0.001, color);
-                B(0, L, 0, 1, 0, dd, color);
-                B(0, L, Wd - 1, Wd, 0, dd, color);
-                for (var a = 10.0; a + 12 < L; a += model?.Pitch > 0 ? model.Pitch : 25)
+                TB(0, Wd, 0, 0.001, color);
+                TB(0, 1, 0, dd, color);
+                TB(Wd - 1, Wd, 0, dd, color);
+                for (var a = aMin + 10.0; a + 12 < aMax; a += model?.Pitch > 0 ? model.Pitch : 25)
                 {
-                    QFloor(a, a + 12, Wd / 2 - 3, Wd / 2 + 3, 0.0012, hole);
+                    if (Across(a, 0, Wd) is not { } x0 || Across(a + 12, 0, Wd) is not { } x1) continue;
+                    bool In(double b) => b >= Math.Max(x0.B0, x1.B0) && b <= Math.Min(x0.B1, x1.B1);
+                    if (In(Wd / 2 - 3) && In(Wd / 2 + 3)) QFloor(a, a + 12, Wd / 2 - 3, Wd / 2 + 3, 0.0012, hole);
                     if (Wd >= 100)
                     {
-                        QFloor(a, a + 12, Wd * 0.22 - 3, Wd * 0.22 + 3, 0.0012, hole);
-                        QFloor(a, a + 12, Wd * 0.78 - 3, Wd * 0.78 + 3, 0.0012, hole);
+                        if (In(Wd * 0.22 - 3) && In(Wd * 0.22 + 3)) QFloor(a, a + 12, Wd * 0.22 - 3, Wd * 0.22 + 3, 0.0012, hole);
+                        if (In(Wd * 0.78 - 3) && In(Wd * 0.78 + 3)) QFloor(a, a + 12, Wd * 0.78 - 3, Wd * 0.78 + 3, 0.0012, hole);
                     }
-                    Q(a, a + 12, -0.2, dd * 0.4, dd * 0.6, hole);
-                    Q(a, a + 12, Wd + 0.2, dd * 0.4, dd * 0.6, hole);
+                    if (In(0)) Q(a, a + 12, -0.2, dd * 0.4, dd * 0.6, hole);
+                    if (In(Wd)) Q(a, a + 12, Wd + 0.2, dd * 0.4, dd * 0.6, hole);
                 }
                 break;
             }
             default:
             {
                 // Fondo, dos paredes de 2 mm y la tapa algo más clara por encima.
-                B(0, L, 1, Wd - 1, 0, 0.002, color);
-                B(0, L, 0, 2, 0, dd, color);
-                B(0, L, Wd - 2, Wd, 0, dd, color);
+                TB(1, Wd - 1, 0, 0.002, color);
+                TB(0, 2, 0, dd, color);
+                TB(Wd - 2, Wd, 0, dd, color);
                 // Sin tapa se ven los hilos por dentro (y la reserva de cable en U).
-                if (cover) B(0, L, -0.5, Wd + 0.5, dd, dd + 0.002, Lighter(color));
+                if (cover)
+                {
+                    T(ce, -0.5, Wd + 0.5, dd, dd + 0.002, Lighter(color));
+                    // Junta de la tapa en cada punta (en una esquina, la línea recta o la diagonal del corte).
+                    var seam = AccessoryMeshes.Shade(color, 0.55);
+                    var hs = dd + 0.0022;
+                    Lines.Add((Pt(ce.StartAt(-0.5, Wd), -0.5, hs), Pt(ce.StartAt(Wd + 0.5, Wd), Wd + 0.5, hs), seam, 1.2f));
+                    Lines.Add((Pt(ce.EndAt(-0.5, Wd), -0.5, hs), Pt(ce.EndAt(Wd + 0.5, Wd), Wd + 0.5, hs), seam, 1.2f));
+                }
                 if (k.Style == DuctStyle.Cerrada) break;
                 var fine = k.Style == DuctStyle.RanuradaFina;
                 var gap = model?.SlotGap > 0 ? model.SlotGap : fine ? 4.8 : 6;
                 var pitch = model?.Pitch > 0 ? model.Pitch : fine ? 10.2 : 12.5;
                 var slot = AccessoryMeshes.Shade(color, 0.42);
-                // Ranuras desde arriba hasta un cuarto del alto (lo que queda abajo es la pared entera).
-                for (var a = pitch - gap / 2; a + gap < L - 2; a += pitch)
+                // Ranuras desde arriba hasta un cuarto del alto (lo que queda abajo es la pared entera); cada pared
+                // con las suyas, sin pasar del corte de la punta.
+                for (var a = aMin + pitch - gap / 2; a + gap < aMax - 2; a += pitch)
                 {
-                    Q(a, a + gap, -0.2, dd * 0.22, dd, slot);
-                    Q(a, a + gap, Wd + 0.2, dd * 0.22, dd, slot);
+                    if (a > S(0) + 2 && a + gap < E(0) - 2) Q(a, a + gap, -0.2, dd * 0.22, dd, slot);
+                    if (a > S(Wd) + 2 && a + gap < E(Wd) - 2) Q(a, a + gap, Wd + 0.2, dd * 0.22, dd, slot);
                 }
                 break;
             }

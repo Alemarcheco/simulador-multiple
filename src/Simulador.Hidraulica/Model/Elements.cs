@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Simulador.Core.Editing;
 
 namespace Simulador.Hidraulica.Model;
 
@@ -7,7 +8,7 @@ namespace Simulador.Hidraulica.Model;
 [JsonDerivedType(typeof(Junction), "nudo")]
 [JsonDerivedType(typeof(Reservoir), "deposito")]
 [JsonDerivedType(typeof(Tank), "tanque")]
-public abstract class HydraulicNode
+public abstract class HydraulicNode : ILockable
 {
     /// <summary>Identificador visible, p. ej. "N1", "T1".</summary>
     public string Id { get; set; } = "";
@@ -16,6 +17,10 @@ public abstract class HydraulicNode
     /// <summary>Posición en el lienzo (píxeles lógicos).</summary>
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve en el esquema.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Su tamaño en el dibujo es fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     /// <summary>Nombre del tipo para la interfaz y la lista de materiales.</summary>
     [JsonIgnore] public abstract string TypeName { get; }
@@ -225,7 +230,7 @@ public sealed class Valve : HydraulicLink
 public enum SensorKind { Pressure, Level, Flow }
 
 /// <summary>Instrumento colocado en un nudo, tanque o enlace; publica su medida como señal analógica.</summary>
-public sealed class Sensor
+public sealed class Sensor : ILockable
 {
     public string Id { get; set; } = "";
     public SensorKind Kind { get; set; }
@@ -233,6 +238,10 @@ public sealed class Sensor
     public string Target { get; set; } = "";
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve en el esquema.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Su tamaño en el dibujo es fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     [JsonIgnore] public string TypeName => Kind switch
     {

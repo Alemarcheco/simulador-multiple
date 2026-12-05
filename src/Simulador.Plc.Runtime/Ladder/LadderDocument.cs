@@ -230,6 +230,38 @@ public sealed class LadderDocument
         NotifyChanged();
     }
 
+    // ---- Copiar y pegar ----
+
+    /// <summary>Copia inmutable de un segmento (para el portapapeles).</summary>
+    public static LadderProgram Snapshot(EditRung rung)
+    {
+        var tmp = new LadderDocument();
+        tmp.Rungs.Add(rung);
+        return tmp.ToProgram();
+    }
+
+    /// <summary>Copia inmutable de un elemento de condición (contacto, comparación o paralelo).</summary>
+    public static LadderNode Snapshot(EditNode node) => ToNode(node);
+
+    /// <summary>Elemento editable nuevo a partir de una copia (aún sin colocar).</summary>
+    public static EditNode FromNode(LadderNode node)
+    {
+        var tmp = new EditSeries();
+        Fill(tmp, node);
+        var n = tmp.Items[0];
+        n.Parent = null;
+        return n;
+    }
+
+    /// <summary>Inserta los segmentos de una copia en la posición dada y devuelve el primero.</summary>
+    public EditRung InsertRungs(LadderProgram copy, int index)
+    {
+        var rungs = FromProgram(copy).Rungs;
+        Rungs.InsertRange(Math.Clamp(index, 0, Rungs.Count), rungs);
+        NotifyChanged();
+        return rungs[0];
+    }
+
     // ---- Conversión ----
 
     public static LadderDocument FromProgram(LadderProgram program)

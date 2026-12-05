@@ -182,6 +182,65 @@ internal sealed class LadderEditor : UserControl
         _selection = null;
     }
 
+    // ---- Copiar y pegar (contactos, bobinas/cajas y segmentos enteros) ----
+    private static object? _clip;
+
+    public bool CanCopy => _selection is EditContact or EditCompare or EditParallel or EditOutput or EditRung;
+    public static bool CanPaste => _clip is not null;
+    public bool CanDelete => _selection is not null;
+
+    public void CopySelection()
+    {
+        _clip = _selection switch
+        {
+            EditNode n => LadderDocument.Snapshot(n),
+            EditOutput o => o.Value,
+            EditRung r => LadderDocument.Snapshot(r),
+            _ => _clip,
+        };
+        _hint.Text = "Copiado. Pegar (Ctrl+V) lo pone detrás de lo que tengas seleccionado.";
+    }
+
+    public void CutSelection()
+    {
+        if (!CanCopy) return;
+        CopySelection();
+        Delete();
+        Rebuild();
+    }
+
+    public void DeleteSelection()
+    {
+        Delete();
+        Rebuild();
+    }
+
+    /// <summary>Pega detrás de lo seleccionado: un contacto en serie, una salida en el segmento o un segmento debajo.</summary>
+    public void Paste()
+    {
+        switch (_clip)
+        {
+            case LadderNode n:
+                AddCondition(LadderDocument.FromNode(n));
+                break;
+            case LadderOutput o:
+                AddOutput(o switch
+                {
+                    TimerBox t => t with { Instance = NextInstance("T") },
+                    CounterBox c => c with { Instance = NextInstance("C") },
+                    _ => o,
+                });
+                break;
+            case LadderProgram p:
+                int index = _selection is null ? _doc.Rungs.Count : _doc.Rungs.IndexOf(TargetRung()) + 1;
+                _selection = _doc.InsertRungs(p, index);
+                break;
+            default:
+                return;
+        }
+        Rebuild();
+    }
+
     private string NextInstance(string prefix)
     {
         var used = _doc.Rungs.SelectMany(r => r.Outputs).Select(o => o.Value switch

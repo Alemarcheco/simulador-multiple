@@ -5,13 +5,15 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Simulador.Circuitos.Catalog;
 using Simulador.Core.Libraries.Model;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Circuitos.Schematic;
 
 public enum SchematicTool { Select, Place, Wire, Label }
 
 /// <summary>
-/// Lienzo del editor de esquemas. Rueda = zoom, botón central o derecho arrastrando = desplazar.
+/// Lienzo del editor de esquemas. Rueda = zoom; botón central o derecho arrastrando, o el izquierdo sobre una zona vacía, = desplazar.
 /// Teclas: R girar, M espejo, Supr borrar, W cable, L etiqueta, Esc cancelar, Ctrl+Z / Ctrl+Y deshacer / rehacer.
 /// </summary>
 public sealed partial class SchematicCanvas : Control
@@ -45,6 +47,9 @@ public sealed partial class SchematicCanvas : Control
     private Point? _panStart;
     private Vector _panOrigin;
     private bool _dragging;
+    private bool _copyOnDrag; // Ctrl + arrastrar: se arrastra una copia y el original se queda
+    /// <summary>Dónde se pulsó el botón derecho: si se suelta sin mover sobre un componente, sale su menú.</summary>
+    private Point? _rightPress;
     private Vec2 _dragStart;
     private Vec2 _dragOrigin;
     private readonly List<(Wire Wire, bool IsA)> _rubber = [];
@@ -242,6 +247,7 @@ public sealed partial class SchematicCanvas : Control
     {
         if (_ghost is not null) { _ghost.Rotation = (_ghost.Rotation + 90) % 360; InvalidateVisual(); return; }
         if (Selected is not PlacedSymbol s) return;
+        if (s.LockPosition) { Status?.Invoke(this, ObjectLock.Describe(s, LockName(s))); return; }
         Checkpoint();
         s.Rotation = (s.Rotation + 90) % 360;
         Changed();
@@ -251,6 +257,7 @@ public sealed partial class SchematicCanvas : Control
     {
         if (_ghost is not null) { _ghost.Mirror = !_ghost.Mirror; InvalidateVisual(); return; }
         if (Selected is not PlacedSymbol s) return;
+        if (s.LockPosition) { Status?.Invoke(this, ObjectLock.Describe(s, LockName(s))); return; }
         Checkpoint();
         s.Mirror = !s.Mirror;
         Changed();
@@ -314,9 +321,8 @@ public sealed partial class SchematicCanvas : Control
         if (point.Properties.IsMiddleButtonPressed ||
             (point.Properties.IsRightButtonPressed && !(_tool == SchematicTool.Wire && _wireStart is not null)))
         {
-            _panStart = point.Position;
-            _panOrigin = _offset;
-            e.Pointer.Capture(this);
+            StartPan(e, point.Position);
+            _rightPress = point.Properties.IsRightButtonPressed && _tool == SchematicTool.Select ? point.Position : null;
             return;
         }
 
@@ -349,12 +355,18 @@ public sealed partial class SchematicCanvas : Control
             case SchematicTool.Select when point.Properties.IsLeftButtonPressed:
                 var hit = HitTest(world);
                 Select(hit);
+                _copyOnDrag = hit is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control);
+                if (hit is ILockable { LockPosition: true } locked)
+                {
+                    Status?.Invoke(this, ObjectLock.Describe(locked, LockName(hit)));
+                    break;
+                }
                 if (hit is PlacedSymbol s)
                 {
                     _dragging = true;
                     _dragStart = snapped;
                     _dragOrigin = s.Position;
-                    CollectRubber(s);
+                    if (_copyOnDrag) _rubber.Clear(); else CollectRubber(s);
                     Checkpoint();
                     e.Pointer.Capture(this);
                 }
@@ -367,6 +379,8 @@ public sealed partial class SchematicCanvas : Control
                     Checkpoint();
                     e.Pointer.Capture(this);
                 }
+                else if (hit is null)
+                    StartPan(e, point.Position); // zona vacía: arrastrando se mueve la vista
                 if (e.ClickCount >= 2 && hit is not null)
                     Status?.Invoke(this, "Edita los valores en el panel de propiedades.");
                 break;
@@ -387,6 +401,26 @@ public sealed partial class SchematicCanvas : Control
         else if (_dragging)
         {
             var delta = _mouseWorld - _dragStart;
+            if (_copyOnDrag && (delta.X != 0 || delta.Y != 0))
+            {
+                _copyOnDrag = false;
+                if (Selected is PlacedSymbol orig)
+                {
+                    var copy = orig.Clone();
+                    copy.Id = Guid.NewGuid();
+                    if (copy.Symbol is { } def)
+                        copy.Reference = def.IsPower ? _doc.NextReference("#PWR") : _doc.NextReference(def.Reference);
+                    _doc.Symbols.Add(copy);
+                    Select(copy);
+                }
+                else if (Selected is NetLabel origLabel)
+                {
+                    var copy = new NetLabel { Name = origLabel.Name, Position = origLabel.Position };
+                    _doc.Labels.Add(copy);
+                    Select(copy);
+                }
+                Status?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+            }
             if (Selected is PlacedSymbol s)
             {
                 var newPos = _dragOrigin + delta;
@@ -406,6 +440,7 @@ public sealed partial class SchematicCanvas : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        _copyOnDrag = false;
         if (_dragging)
         {
             _dragging = false;
@@ -418,9 +453,41 @@ public sealed partial class SchematicCanvas : Control
             if (moved) Changed();
             else _undo.TryPop(out _); // no hubo cambio: descartar el punto de deshacer
         }
+        if (_panStart is not null) Cursor = null;
         _panStart = null;
         e.Pointer.Capture(null);
+        // Clic derecho quieto sobre un componente o etiqueta: menú para bloquearlo (arrastrando, se mueve la vista).
+        if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
+        {
+            _rightPress = null;
+            var p = e.GetPosition(this);
+            if (Math.Abs(p.X - rp.X) + Math.Abs(p.Y - rp.Y) < 5 && HitTest(ToWorld(p)) is ILockable target and (PlacedSymbol or NetLabel))
+            {
+                Select(target);
+                InvalidateVisual();
+                LockUi.Menu(LockName(target), [target], what =>
+                {
+                    Changed();
+                    Status?.Invoke(this, what);
+                }, hasSize: false, before: Checkpoint).Open(this);
+            }
+        }
     }
+
+    private void StartPan(PointerPressedEventArgs e, Point at)
+    {
+        _panStart = at;
+        _panOrigin = _offset;
+        Cursor = new Cursor(StandardCursorType.SizeAll);
+        e.Pointer.Capture(this);
+    }
+
+    private static string LockName(object o) => o switch
+    {
+        PlacedSymbol s => string.IsNullOrEmpty(s.Reference) ? "El componente" : s.Reference,
+        NetLabel l => $"La etiqueta {l.Name}",
+        _ => "",
+    };
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -559,6 +626,17 @@ public sealed partial class SchematicCanvas : Control
             }
         }
         DrawAnimationOverlay(ctx);
+        foreach (var s in _doc.Symbols.Where(x => x.LockPosition))
+        {
+            var (min, max) = SymbolTransform.Bounds(s);
+            var tr = ToScreen(new Vec2(max.X, min.Y));
+            LockUi.DrawBadge(ctx, new Point(tr.X + 4, tr.Y - 14), s, 10);
+        }
+        foreach (var l in _doc.Labels.Where(x => x.LockPosition))
+        {
+            var tr = ToScreen(new Vec2(l.Position.X + Math.Max(1, l.Name.Length) * 0.9 + 1, l.Position.Y - 2));
+            LockUi.DrawBadge(ctx, new Point(tr.X + 14, tr.Y - 6), l, 9);
+        }
     }
 
     private static Point P(Vec2 v) => new(v.X, v.Y);

@@ -92,6 +92,14 @@ Cada simulador se prepara la primera vez que abres su pestaña, para que el prog
 <!-- palabras: deshacer, volver atras, ctrl z, borre sin querer -->
 Sí, en los editores de esquemas, placas y planos: `Ctrl+Z` deshace y `Ctrl+Y` rehace. Si cerraste sin guardar, el cambio no se puede recuperar, así que guarda a menudo con `Ctrl+S`.
 
+## Campos de medidas con flechitas
+
+En todos los campos numéricos que tienen flechitas para subir y bajar:
+
+- **Un clic** en la flecha sube o baja un paso.
+- **Dejando pulsada** la flecha, el número sigue subiendo o bajando solo, y cada vez más rápido (pasos de 2, de 5 y de 10). El dibujo se actualiza al soltar.
+- **Escribiendo el número a mano**, no se aplica mientras escribes: se aplica al pulsar `Enter`, al pasar a otro campo o tras unos 3 segundos sin teclear.
+
 ## ¿Dónde están Nuevo, Abrir, Guardar y los ejemplos?
 <!-- palabras: menu, archivo, editar, ver, herramientas, barra de menus, abrir, guardar, ejemplos, plantillas, exportar -->
 En la **barra de menús**, justo debajo de la fila de pestañas (Archivo, Editar, Ver, Herramientas, Ayuda). Sus órdenes cambian según la pestaña y la sub-pestaña que estás viendo: en Circuitos › PCB, por ejemplo, Archivo ofrece abrir y guardar placas. Lo que se usa a cada momento (herramientas de dibujo, Simular) sigue en la barra de cada pestaña.
@@ -116,7 +124,22 @@ A la derecha de los menús, en la misma barra oscura, hay una fila de iconos que
 
 Si un icono sale apagado es porque en esa pestaña no se puede usar o porque ahora no toca (por ejemplo, Pegar antes de haber copiado algo); el aviso al pasar el ratón explica por qué.
 
-Copiar y Pegar sirven para duplicar el componente seleccionado en **Circuitos › Esquemático**, **Instalaciones eléctricas** y la **Mesa libre** del Banco de pruebas: la copia aparece un poco desplazada y con el siguiente nombre libre (R2, KM2, S3…), sin cables. En cualquier cuadro de texto (código de Arduino, texto estructurado del PLC, propiedades) copian, cortan y pegan texto, como en cualquier programa.
+Copiar y Pegar duplican el componente seleccionado en casi todas las pestañas: la copia aparece un poco desplazada y con el siguiente nombre libre (R2, KM2, S3, T2…), sin cables ni tubos.
+
+| Pestaña | Qué se copia |
+|---|---|
+| Circuitos › Esquemático | Componentes y etiquetas |
+| Instalaciones eléctricas | Aparatos (contactores, pulsadores, motores…) |
+| Tableros eléctricos | Aparatos, carriles DIN y canaletas (placa, puerta y caras) |
+| PLC | Ladder: contactos, bobinas, temporizadores o segmentos enteros. FBD: bloques, salidas o redes. Bloques de Arduino: cualquier bloque |
+| Hidráulica y Neumática | Depósitos, nudos, aspersores, sensores, válvulas, cilindros… (las electroválvulas reciben bobinas nuevas) |
+| Edificación | Luminarias, tomacorrientes, apagadores, columnas, vigas, muros y escaleras. Pegar los pone donde está el ratón, también en otra planta |
+| Diseño 3D | La operación seleccionada (caja, cilindro…) o la pieza entera |
+| Banco de pruebas › Mesa libre | Piezas |
+
+**Ctrl + arrastrar**: mantén pulsada la tecla `Ctrl`, haz clic sobre un componente y arrastra: el original se queda en su sitio y te llevas una copia (como en el Explorador de Windows o en los programas de CAD). Funciona en Circuitos, Instalaciones eléctricas, Tableros, Hidráulica, Neumática, Edificación y la Mesa libre. Se deshace con `Ctrl+Z` donde la pestaña tiene Deshacer.
+
+En cualquier cuadro de texto (código de Arduino, texto estructurado del PLC, propiedades) los botones copian, cortan y pegan texto, como en cualquier programa.
 
 ## ¿Puedo poner el programa en modo oscuro?
 <!-- palabras: tema oscuro, modo oscuro, colores, apariencia -->
