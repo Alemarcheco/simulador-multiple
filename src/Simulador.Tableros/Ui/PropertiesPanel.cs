@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Simulador.Tableros.Model;
+using Simulador.Ui;
 
 namespace Simulador.Tableros.Ui;
 
@@ -71,7 +72,7 @@ internal sealed class PropertiesPanel : ScrollViewer
     private void Number(string label, double value, double min, double max, Action<double> set, double step = 1, string format = "0.#")
     {
         Label(label);
-        var n = new NumericUpDown { Value = (decimal)value, Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format };
+        var n = new CampoNumerico { Value = (decimal)value, Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = format };
         n.ValueChanged += (_, e) =>
         {
             if (_loading || e.NewValue is not { } v) return;

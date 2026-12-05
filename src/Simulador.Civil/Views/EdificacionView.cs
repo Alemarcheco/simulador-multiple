@@ -12,6 +12,7 @@ using Simulador.Civil.Model;
 using Simulador.Civil.Model.Electrical;
 using Simulador.Core.Building;
 using Simulador.Core.Modules;
+using Simulador.Ui;
 
 namespace Simulador.Civil.Views;
 
@@ -251,7 +252,7 @@ public sealed partial class EdificacionView : DockPanel, IMenuSource
 
     private static Control Num(string label, double value, double min, double max, Action<double> set, double step = 0.05)
     {
-        var n = new NumericUpDown
+        var n = new CampoNumerico
         {
             Value = (decimal)value, Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step,
             FormatString = "0.00", HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -340,7 +341,7 @@ public sealed partial class EdificacionView : DockPanel, IMenuSource
     {
         var places = SiteLocation.Presets.Select(p => p.Place).Append("Personalizado").ToArray();
         var place = new ComboBox { ItemsSource = places, MinWidth = 170 };
-        NumericUpDown Num(double min, double max, double inc, string fmt, double width) => new()
+        CampoNumerico Num(double min, double max, double inc, string fmt, double width) => new()
         {
             Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)inc, FormatString = fmt, Width = width,
         };
@@ -865,7 +866,7 @@ public sealed partial class EdificacionView : DockPanel, IMenuSource
 
     private async Task<double?> AskRealDistanceAsync(double measured)
     {
-        var input = new NumericUpDown
+        var input = new CampoNumerico
         {
             Value = (decimal)Math.Round(measured, 3), Minimum = 0.01m, Maximum = 10000, Increment = 0.05m,
             FormatString = "0.000", HorizontalAlignment = HorizontalAlignment.Stretch,

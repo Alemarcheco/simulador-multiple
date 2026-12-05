@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Simulador.Cad3D.Geometry.Export;
+using Simulador.Ui;
 
 namespace Simulador.Cad3D.Views;
 
@@ -49,9 +50,9 @@ internal sealed class SaveDeviceDialog : Window
         ItemsSource = new[] { "La de abajo (la que tocaba la mesa): se verá como en la vista «Arriba»", "La de atrás: se verá como en la vista «Frente»" },
         SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch,
     };
-    private readonly NumericUpDown _protrusion = new() { Value = 20, Minimum = 0, Maximum = 500, Increment = 1, FormatString = "0.#" };
-    private readonly NumericUpDown _heat = new() { Value = 0, Minimum = 0, Maximum = 5000, Increment = 0.5m, FormatString = "0.##" };
-    private readonly NumericUpDown _tris = new() { Value = 8000, Minimum = 200, Maximum = 200000, Increment = 1000, FormatString = "0" };
+    private readonly CampoNumerico _protrusion = new() { Value = 20, Minimum = 0, Maximum = 500, Increment = 1, FormatString = "0.#" };
+    private readonly CampoNumerico _heat = new() { Value = 0, Minimum = 0, Maximum = 5000, Increment = 0.5m, FormatString = "0.##" };
+    private readonly CampoNumerico _tris = new() { Value = 8000, Minimum = 200, Maximum = 200000, Increment = 1000, FormatString = "0" };
     private readonly TextBlock _error = new() { Foreground = Avalonia.Media.Brushes.OrangeRed, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
 
     public SaveDeviceDialog(string partName, string size)
