@@ -185,6 +185,18 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         yield return new MenuCommand("Cortar", () => _canvas.CutSelection()) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
         yield return new MenuCommand("Copiar", () => _canvas.CopySelection()) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
         yield return new MenuCommand("Pegar", () => _canvas.Paste()) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return new MenuCommand("Seleccionar todo", () => _canvas.SelectAllOnPage()) { Menu = MenuNames.Edit, Shortcut = "Ctrl+A", ToolTip = "Todos los símbolos de la hoja. También: Ctrl o Mayús + arrastrar en el fondo para un rectángulo" };
+        yield return new MenuCommand("Insertar macro…", () => _ = InsertMacroAsync())
+        {
+            Menu = MenuNames.Edit, SeparatorBefore = true,
+            ToolTip = "Trozos de circuito listos (salida a motor, marcha-paro, pilotos…) y los que guardaste tú",
+        };
+        yield return new MenuCommand("Guardar selección como macro…", () => _ = SaveMacroAsync())
+        {
+            Menu = MenuNames.Edit,
+            IsEnabled = () => _canvas.SelectionItems.Count > 0,
+            ToolTip = "Guarda lo seleccionado (Ctrl + arrastrar para coger varios) con sus conductores para ponerlo en otras hojas o proyectos",
+        };
         yield return MenuCommand.Submenu("Numerar hilos", new[]
         {
             new MenuCommand("Seguidos (1, 2, 3…)", () => NumberWires(WireNumberingMode.Sequential))
@@ -198,7 +210,7 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             new MenuCommand("Quitar los números", () => { WireNumbering.Clear(_canvas.Schematic); _dirty = true; _canvas.InvalidateVisual(); UpdateTitle(); }),
         }, MenuNames.Edit) with { SeparatorBefore = true };
         yield return new MenuCommand("Girar", RotateSelected) { Menu = MenuNames.Edit, Shortcut = "R", SeparatorBefore = true };
-        yield return new MenuCommand("Borrar", () => _canvas.DeleteSelection()) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => _canvas.Selected is not null || _canvas.SelectedWire is not null };
+        yield return new MenuCommand("Borrar", () => _canvas.DeleteSelection()) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => _canvas.SelectionItems.Count > 0 || _canvas.SelectedWire is not null };
     }
 
     private Control BuildPalette()
@@ -555,6 +567,46 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         _canvas.InvalidateVisual();
         UpdateTitle();
         _host.SetStatus($"Numerados {n} potenciales. Tableros usará estos números en su lista de cableado.");
+    }
+
+    private string MacroDir => Path.Combine(_host.GetDataDirectory("electrico"), "macros");
+
+    private async Task InsertMacroAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (_sim is not null) { _host.SetStatus("Para la simulación antes de poner una macro."); return; }
+        var m = await new MacroWindow(_catalog, MacroDir).ShowDialog<SchematicMacro?>(owner);
+        if (m is null) return;
+        if (_canvas.Page?.Kind == PageKind.Cover)
+        {
+            _host.SetStatus("En la portada no se dibuja: elige una hoja de esquema y vuelve a poner la macro.");
+            return;
+        }
+        _canvas.PlacingMacro = m;
+        _canvas.Focus();
+    }
+
+    private async Task SaveMacroAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var items = _canvas.SelectionItems.ToList();
+        if (items.Count == 0) return;
+        var v = await FormDialog.ShowAsync(owner, "Guardar como macro",
+        [
+            ("Nombre", items.Count == 1 ? items[0].Tag : "Mi macro"),
+            ("Descripción", ""),
+        ], multilineLast: true);
+        if (v is null || string.IsNullOrWhiteSpace(v[0])) return;
+        var macro = SchematicMacro.Create(_canvas.Schematic, items, v[0].Trim(), v[1].Trim(), _catalog);
+        try
+        {
+            Directory.CreateDirectory(MacroDir);
+            var file = string.Concat(macro.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            var path = Path.Combine(MacroDir, file + SchematicMacro.Extension);
+            await File.WriteAllTextAsync(path, macro.ToJson());
+            _host.SetStatus($"Macro «{macro.Name}» guardada ({macro.Elements.Count} símbolos, {macro.Wires.Count} conductores). Está en Editar › Insertar macro….");
+        }
+        catch (Exception ex) { _host.SetStatus($"No se pudo guardar la macro: {ex.Message}"); }
     }
 
     private void ShowReports(int table, bool pdf = false)

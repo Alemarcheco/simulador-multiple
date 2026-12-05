@@ -36,6 +36,13 @@ La simulación usa todas las hojas a la vez: la bobina `KM1` de la hoja de mando
 
 Ejemplo: **Archivo › Ejemplos › Estrella-triángulo en varias hojas** (portada, potencia y mando, con L1 y N pasando de hoja).
 
+## Seleccionar varios y macros
+<!-- palabras: macro, plantilla, bloque, reutilizar, seleccionar varios, rectangulo, ctrl+a, copiar varios, salida a motor, marcha paro -->
+- **Seleccionar varios**: Ctrl o Mayús + arrastrar en el fondo dibuja un rectángulo y coge los símbolos que quedan enteros dentro. **Ctrl+A** coge toda la hoja. Arrastra uno para mover todos; **Supr** los borra; **Ctrl+C / Ctrl+V** los copia con sus conductores y nombres nuevos.
+- **Editar › Insertar macro…**: trozos de circuito listos (★ de serie: salida a motor con guardamotor y contactor, marcha-paro con autorretención, pilotos de marcha y disparo, alimentación del mando) y los tuyos. Elige uno, pulsa **Poner en la hoja** y haz clic donde quieras la esquina superior izquierda.
+- Al ponerla, cada aparato toma el **siguiente nombre libre** (si ya hay KM1, la bobina y su contacto pasan a KM2). Las flechas de potencial (L1, N…) y los bornes conservan su nombre, para que se unan con lo que ya tienes.
+- **Editar › Guardar selección como macro…** guarda lo seleccionado con sus conductores (en la carpeta de datos del programa, archivo `.smacro`). Con **Importar .smacro…** traes las de otro ordenador.
+
 ## Informes y PDF del proyecto
 <!-- palabras: informe, lista de materiales, bom, plano de bornes, regleta, lista de cables, conductores, indice, pdf, imprimir, csv, excel -->
 
