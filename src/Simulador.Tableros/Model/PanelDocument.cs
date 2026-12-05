@@ -176,6 +176,9 @@ public sealed class DinRail
 /// <summary>Forma de la canaleta: ranurada (la de siempre), de dedos estrechos, cerrada o bandeja metálica.</summary>
 public enum DuctStyle { Ranurada, RanuradaFina, Cerrada, BandejaPerforada, BandejaRejilla }
 
+/// <summary>Corte de la punta de una canaleta (o de su tapa) en una esquina.</summary>
+public enum DuctCut { Recto, Diagonal }
+
 /// <summary>Canaleta ranurada. (X, Y) = esquina superior izquierda; Length a lo largo, Width de ancho en la placa.</summary>
 public sealed class Duct
 {
@@ -193,6 +196,14 @@ public sealed class Duct
     public DuctStyle Style { get; set; }
     /// <summary>Color (ARGB). null = gris RAL 7030 de serie.</summary>
     public uint? Color { get; set; }
+    /// <summary>
+    /// Corte de cada punta (inicio = X/Y, fin = X/Y + largo) cuando se une en esquina con otra canaleta: recto o en
+    /// diagonal (inglete a 45°). El de la canaleta y el de la tapa se eligen por separado (ver <see cref="DuctJoints"/>).
+    /// </summary>
+    public DuctCut StartCut { get; set; }
+    public DuctCut EndCut { get; set; }
+    public DuctCut CoverStartCut { get; set; }
+    public DuctCut CoverEndCut { get; set; }
 
     [JsonIgnore] public DuctModel? Model => DuctCatalog.Find(Reference);
     [JsonIgnore] public double W => Vertical ? Width : Length;

@@ -40,7 +40,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         {
             case PanelDevice d: ShowDevice(d); break;
             case DinRail r: ShowRail(r); break;
-            case Duct k: ShowDuct(k); break;
+            case Duct k: ShowDuct(doc, k); break;
             default: ShowEnclosure(doc); break;
         }
         _loading = false;
@@ -191,7 +191,7 @@ internal sealed class PropertiesPanel : ScrollViewer
         Number("Largo (mm)", r.Length, 20, 3000, v => r.Length = v, 5);
     }
 
-    private void ShowDuct(Duct k)
+    private void ShowDuct(PanelDocument doc, Duct k)
     {
         var model = k.Model;
         Title(DuctModel.StyleName(k.Style), (model is null ? "" : model.FullReference + " · ") + (k.Vertical ? "Vertical" : "Horizontal"));
@@ -217,6 +217,56 @@ internal sealed class PropertiesPanel : ScrollViewer
                 Math.Max(0, Array.FindIndex(DuctSizes, s => s.W == k.Width && s.D == k.Depth)),
                 i => (k.Width, k.Depth) = DuctSizes[i]);
         Check("Vertical", k.Vertical, v => k.Vertical = v);
+        DuctCorners(doc, k);
+    }
+
+    private static readonly CornerBody[] CornerChoices = [CornerBody.Diagonal, CornerBody.PasaHorizontal, CornerBody.PasaVertical];
+
+    /// <summary>
+    /// Esquinas de la canaleta con otras: corte de la canaleta (diagonal o recto, y cuál sigue) y de la tapa. Al
+    /// cambiarlo se ajusta el largo de las dos canaletas.
+    /// </summary>
+    private void DuctCorners(PanelDocument doc, Duct k)
+    {
+        var corners = new[] { false, true }.Select(atEnd => DuctJoints.CornerAt(doc, k, atEnd)).OfType<DuctCorner>().ToList();
+        _stack.Children.Add(new TextBlock { Text = "Esquinas", FontWeight = FontWeight.Bold, Margin = new Thickness(0, 10, 0, 0) });
+        if (corners.Count == 0)
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                Text = "Esta canaleta no se une en esquina con otra. Arrastra sus puntas (los cuadritos) hasta el borde de otra canaleta para formar una esquina.",
+            });
+        foreach (var c in corners)
+        {
+            var body = DuctJoints.BodyOf(c);
+            var names = CornerChoices.Select(DuctJoints.BodyName).ToList();
+            var index = Array.IndexOf(CornerChoices, body);
+            if (index < 0) { names.Add(DuctJoints.BodyName(CornerBody.ComoEsta)); index = names.Count - 1; }
+            var cover = DuctJoints.CoverDiagonal(c);
+            Combo($"Esquina {c.Name}: corte de la canaleta", names.ToArray(), index,
+                i => { if (i < CornerChoices.Length) DuctJoints.Apply(c, CornerChoices[i], cover); });
+            Combo($"Esquina {c.Name}: corte de la tapa", ["En diagonal (inglete a 45°)", "Recto"], cover ? 0 : 1,
+                i => DuctJoints.Apply(c, body, i == 0));
+        }
+        var all = DuctJoints.Corners(doc, k.Rear).ToList();
+        if (all.Count > 1)
+        {
+            var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            void Add(string text, string tip, CornerBody b, bool coverDiagonal)
+            {
+                var btn = new Button { Content = text, Margin = new Thickness(0, 0, 6, 4) };
+                ToolTip.SetTip(btn, tip);
+                btn.Click += (_, _) =>
+                {
+                    foreach (var c in DuctJoints.Corners(doc, k.Rear).ToList()) DuctJoints.Apply(c, b, coverDiagonal);
+                    Changed?.Invoke("Corte de todas las esquinas");
+                };
+                row.Children.Add(btn);
+            }
+            Add("Todas en diagonal", $"Las {all.Count} esquinas de esta cara: canaleta y tapa en diagonal (inglete a 45°).", CornerBody.Diagonal, true);
+            Add("Todas rectas", $"Las {all.Count} esquinas de esta cara: corte recto, sigue la horizontal, tapa recta.", CornerBody.PasaHorizontal, false);
+            _stack.Children.Add(row);
+        }
     }
 
     public static readonly (double W, double D)[] DuctSizes = [(25, 40), (25, 60), (40, 40), (40, 60), (40, 80), (60, 60), (60, 80), (80, 80), (100, 80)];
