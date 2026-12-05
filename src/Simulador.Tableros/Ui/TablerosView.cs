@@ -28,6 +28,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private readonly Panel3DView _view3d = new();
     private readonly PropertiesPanel _props = new();
     private readonly LibraryPanel _library = new();
+    private readonly CabinetTreeView _cabinetTree = new();
     private readonly ToggleButton _showLibrary = new() { Content = "📚 Librería", IsChecked = true };
     private readonly TabControl _tabs = new();
     private readonly ContentControl _wireTab = new(), _terminalTab = new(), _bomTab = new(), _checksTab = new();
@@ -143,7 +144,17 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         var right = new Border { Width = 270, Child = _props, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1, 0, 0, 0) };
         SetDock(right, Dock.Right);
         Children.Add(right);
-        var left = new Border { Width = 290, Child = _library, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(0, 0, 1, 0) };
+        var leftTabs = new TabControl
+        {
+            Padding = new Thickness(0),
+            ItemsSource = new[]
+            {
+                new TabItem { Header = "Librería", FontSize = 14, Content = _library },
+                new TabItem { Header = "Árbol del armario", FontSize = 14, Content = _cabinetTree },
+            },
+        };
+        _cabinetTree.ItemChosen += ShowItem;
+        var left = new Border { Width = 290, Child = leftTabs, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(0, 0, 1, 0) };
         SetDock(left, Dock.Left);
         Children.Add(left);
         _showLibrary.IsCheckedChanged += (_, _) => left.IsVisible = _showLibrary.IsChecked == true;
@@ -346,6 +357,22 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         yield return new MenuCommand("Pegar", () => ActiveCanvas.Paste()) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => PanelCanvas.CanPaste && _tabs.SelectedIndex is 0 or 1 or FacesTabIndex };
         yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => ActiveCanvas.SelectedItems.Count > 0 };
         yield return new MenuCommand("Seleccionar todo", () => ActiveCanvas.SelectAll()) { Menu = MenuNames.Edit, Shortcut = "Ctrl+A", ToolTip = "Todo lo de la placa, la puerta o el desarrollo que estás viendo" };
+        yield return new MenuCommand("Colocar con medidas…", () => _ = PlaceExactlyAsync())
+        {
+            Menu = MenuNames.Edit, SeparatorBefore = true,
+            IsEnabled = () => ActiveCanvas.Selected is PanelDevice or DinRail or Duct,
+            ToolTip = "Pon lo seleccionado en una cota exacta (esquina, centro de un lado o centro) y, si quieres, copias en fila a una distancia fija",
+        };
+        yield return MenuCommand.Submenu("Alinear", new[]
+        {
+            (AlignKind.Left, "Izquierda"), (AlignKind.CenterX, "Centro (vertical)"), (AlignKind.Right, "Derecha"),
+            (AlignKind.Top, "Arriba"), (AlignKind.CenterY, "Centro (horizontal)"), (AlignKind.Bottom, "Abajo"),
+        }.Select(a => new MenuCommand(a.Item2, () => AlignSelected(a.Item1)) { IsEnabled = () => ActiveCanvas.SelectedItems.Count > 1 }), MenuNames.Edit);
+        yield return MenuCommand.Submenu("Repartir", new[]
+        {
+            new MenuCommand("En horizontal, mismo hueco", () => DistributeSelected(true)) { IsEnabled = () => ActiveCanvas.SelectedItems.Count > 2 },
+            new MenuCommand("En vertical, mismo hueco", () => DistributeSelected(false)) { IsEnabled = () => ActiveCanvas.SelectedItems.Count > 2 },
+        }, MenuNames.Edit);
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Enlazar con el plano…", () => _ = OpenLinkDialogAsync(null))
@@ -382,6 +409,23 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private (int Tab, PanelCanvas Canvas) PlaceOf(PanelDevice d) =>
         d.Location == DeviceLocation.Door ? (1, _door) : d.Location.IsWall() ? (FacesTabIndex, _faces) : (0, _plate);
 
+    /// <summary>Muestra y selecciona lo elegido en el árbol del armario (cambia de pestaña y de cara si hace falta).</summary>
+    private void ShowItem(object item)
+    {
+        var rear = item switch { PanelDevice d => d.Rear, DinRail r => r.Rear, Duct k => k.Rear, _ => false };
+        if (_doc.Enclosure.DoubleFront && rear != _rearView)
+        {
+            _rearView = rear;
+            Refresh();
+        }
+        if (item is PanelDevice dev) ShowDevice(dev);
+        else
+        {
+            _tabs.SelectedIndex = 0;
+            _plate.Select(item);
+        }
+    }
+
     private void ShowDevice(PanelDevice d)
     {
         var (tab, canvas) = PlaceOf(d);
@@ -392,6 +436,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private void OnSelection(PanelCanvas source)
     {
         _props.Show(_doc, source.Selected);
+        _cabinetTree.Select(source.Selected);
         _library.SetSelectedDevice(source.Selected as PanelDevice);
         foreach (var other in Canvases)
             if (other != source && other.Selected is not null) other.Select(null, notify: false);
@@ -422,6 +467,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _view3d.Load(_doc, _routes);
         _props.Show(_doc, ActiveCanvas.Selected);
         _library.SetSelectedDevice(ActiveCanvas.Selected as PanelDevice);
+        _cabinetTree.Load(_doc, ActiveCanvas.Selected);
         _summary.Text = $"{_doc.Name}{(_dirty ? " •" : "")}  —  {Reports.Summary(_doc)}";
 
         _wireTab.Content = WireTabContent();
@@ -845,6 +891,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             default:
                 return;
         }
+        var place = new MenuItem { Header = "📐 Colocar con medidas…" };
+        place.Click += (_, _) => _ = PlaceExactlyAsync();
+        more.Add(place);
         var delete = new MenuItem { Header = "🗑 Borrar" };
         delete.Click += (_, _) => DeleteSelected();
         more.Add(delete);
@@ -854,6 +903,54 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             canvas.Select(item, notify: false);
             _props.Show(_doc, item);
         }, more: more).Open(canvas);
+    }
+
+    /// <summary>Colocar con medidas (y repetir en fila) lo seleccionado.</summary>
+    private async Task PlaceExactlyAsync()
+    {
+        var canvas = ActiveCanvas;
+        if (canvas.Selected is not { } item || Placement.Box(item) is null || TopLevel.GetTopLevel(this) is not Window owner) return;
+        if (item is Simulador.Core.Editing.ILockable { LockPosition: true } l)
+        {
+            _host.SetStatus(ObjectLock.Describe(l, NameOf(item)));
+            return;
+        }
+        var origin = item is PanelDevice { Location: DeviceLocation.Door } ? "la esquina superior izquierda de la puerta"
+            : item is PanelDevice pd && pd.Location.IsWall() ? $"la esquina superior izquierda de la cara ({pd.Location.Name().ToLowerInvariant()})"
+            : "la esquina superior izquierda de la placa";
+        var req = await new PlacementDialog(item, NameOf(item), origin).ShowDialog<PlacementRequest?>(owner);
+        if (req is null) return;
+        Placement.Set(item, req.Grip, req.X, req.Y);
+        var copies = req.Copies > 0 ? Placement.Repeat(_doc, item, req.Copies, req.Dx, req.Dy) : [];
+        Commit(copies.Count > 0
+            ? $"{NameOf(item)} colocado en {req.X:0.#}, {req.Y:0.#} mm y {copies.Count} copias cada {req.Dx:0.#}, {req.Dy:0.#} mm"
+            : $"{NameOf(item)} colocado en {req.X:0.#}, {req.Y:0.#} mm ({Placement.GripNames[(int)req.Grip].ToLowerInvariant()})");
+        if (copies.Count > 0) canvas.SelectMany(copies.Prepend(item));
+        else canvas.Select(item);
+    }
+
+    private static string NameOf(object item) => item switch
+    {
+        PanelDevice d => d.Tag,
+        DinRail r => $"Carril DIN de {r.Length:0} mm",
+        Duct k => $"Canaleta de {k.Length:0} mm",
+        _ => "",
+    };
+
+    private void AlignSelected(AlignKind kind)
+    {
+        var items = ActiveCanvas.SelectedItems.ToList();
+        var n = Placement.Align(items, kind);
+        Commit(n > 0 ? $"Alineados {n} con {NameOf(items[0])}" : "Ya estaban alineados (o bloqueados)");
+        ActiveCanvas.SelectMany(items);
+    }
+
+    private void DistributeSelected(bool horizontal)
+    {
+        var items = ActiveCanvas.SelectedItems.ToList();
+        var n = Placement.Distribute(items, horizontal);
+        Commit(n > 0 ? $"Repartidos {items.Count} con el mismo hueco" : "Nada que repartir");
+        ActiveCanvas.SelectMany(items);
     }
 
     private void ShowWorkshop()
