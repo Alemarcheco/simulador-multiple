@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Simulador.Core\Simulador.Core.csproj" />
@@ -18,5 +19,6 @@
   <ItemGroup>
     <!-- Bloquear posición/tamaño: menú y candado comunes a los editores. -->
     <Compile Include="..\Shared\LockUi.cs" Link="Shared\LockUi.cs" />
+    <Compile Include="..\Shared\PdfText.cs" Link="Shared\PdfText.cs" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Simulador.Shared;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
@@ -43,7 +44,7 @@ public static class WorkshopExport
                         break;
                     case DrawText t when !string.IsNullOrEmpty(t.Text):
                         var font = t.Bold ? bold : regular;
-                        var text = Sanitize(page, font, t.Text);
+                        var text = PdfText.Sanitize(page, font, t.Text);
                         var size = t.Size * Pt;
                         var origin = P(t.X, t.Y);
                         if (t.Align != TextAlign.Left)
@@ -58,41 +59,6 @@ public static class WorkshopExport
             }
         }
         return builder.Build();
-    }
-
-    private static readonly Dictionary<(object, char), bool> Supported = [];
-
-    /// <summary>
-    /// Las fuentes estándar de PDF no traen todos los signos: los que faltan se cambian por equivalentes (× → x,
-    /// Ø → diámetro escrito como «D», acentos → sin acento) para que el PDF se pueda escribir siempre.
-    /// </summary>
-    private static string Sanitize(PdfPageBuilder page, PdfDocumentBuilder.AddedFont font, string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s)
-        {
-            if (Has(ch)) { sb.Append(ch); continue; }
-            var alt = ch switch
-            {
-                '×' => "x", 'Ø' or 'ø' => "D", '…' => "...", '·' => "-", '–' or '—' => "-", '≤' => "<=", '≥' => ">=", 'º' or '°' => "o",
-                _ => new string(ch.ToString().Normalize(NormalizationForm.FormD).Where(c => c < 128).ToArray()),
-            };
-            foreach (var c in alt) sb.Append(Has(c) ? c : '?');
-        }
-        return sb.ToString();
-
-        bool Has(char c)
-        {
-            if (c < 128) return true;
-            lock (Supported)
-            {
-                if (Supported.TryGetValue((font, c), out var ok)) return ok;
-                try { page.MeasureText(c.ToString(), 10, new PdfPoint(0, 0), font); ok = true; }
-                catch { ok = false; }
-                Supported[(font, c)] = ok;
-                return ok;
-            }
-        }
     }
 
     /// <summary>DXF R12 en mm. Cada hoja se coloca a la derecha de la anterior; capas por tipo de línea.</summary>
