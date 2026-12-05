@@ -335,6 +335,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             new MenuCommand("Plano de bornes…", () => _ = ExportAsync(Reports.TerminalPlan(_doc), "bornes")),
             new MenuCommand("Cables de campo…", () => _ = ExportAsync(Reports.CableList(_doc), "cables")),
         }) with { SeparatorBefore = true };
+        yield return new MenuCommand("Plano de taller (PDF y DXF)…", ShowWorkshop)
+        {
+            ToolTip = "Vistas acotadas de la envolvente, la placa (corte de carriles y canaletas), la puerta y las caras con todos los taladros y recortes, en hojas A3 con cajetín",
+        };
         yield return new MenuCommand("Deshacer", Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _historyPos > 0 };
         yield return new MenuCommand("Rehacer", Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _historyPos < _history.Count - 1 };
         yield return new MenuCommand("Cortar", () => { ActiveCanvas.CopySelection(); ActiveCanvas.Select(ActiveCanvas.Selected); DeleteSelected(); }) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, SeparatorBefore = true, IsEnabled = () => ActiveCanvas.CanCopy };
@@ -850,6 +854,12 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             canvas.Select(item, notify: false);
             _props.Show(_doc, item);
         }, more: more).Open(canvas);
+    }
+
+    private void ShowWorkshop()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        _ = new WorkshopWindow(_doc).ShowDialog(owner);
     }
 
     /// <summary>Abre el buscador de librerías para el aparato y lo cambia por el modelo elegido.</summary>
