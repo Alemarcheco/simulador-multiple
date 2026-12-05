@@ -43,6 +43,15 @@ Ejemplo: **Archivo › Ejemplos › Estrella-triángulo en varias hojas** (porta
 - Al ponerla, cada aparato toma el **siguiente nombre libre** (si ya hay KM1, la bobina y su contacto pasan a KM2). Las flechas de potencial (L1, N…) y los bornes conservan su nombre, para que se unan con lo que ya tienes.
 - **Editar › Guardar selección como macro…** guarda lo seleccionado con sus conductores (en la carpeta de datos del programa, archivo `.smacro`). Con **Importar .smacro…** traes las de otro ordenador.
 
+## Importar un dibujo DXF
+<!-- palabras: dxf, autocad, cad, plano de planta, importar dibujo, fondo, logotipo, dwg, calcar -->
+**Archivo › Importar DXF en una hoja nueva…** trae un dibujo de AutoCAD u otro programa de CAD (plano de la nave, disposición de máquinas, un esquema antiguo para redibujarlo encima). Se pone en una hoja nueva detrás de la que ves, ajustado a la hoja sin deformarlo, en gris.
+
+- Lee líneas, polilíneas (también con tramos curvos), círculos, arcos, elipses, splines, textos y bloques insertados (con su escala y giro). Los sombreados e imágenes se saltan; la barra de estado dice cuántos.
+- Encima puedes colocar símbolos y cablear como en cualquier hoja. El dibujo sale en el PDF del proyecto, pero no es parte del circuito.
+- **Editar › Quitar el dibujo DXF de la hoja** lo borra.
+- Los `.dwg` no se pueden leer: guárdalos como DXF desde tu programa de CAD.
+
 ## Informes y PDF del proyecto
 <!-- palabras: informe, lista de materiales, bom, plano de bornes, regleta, lista de cables, conductores, indice, pdf, imprimir, csv, excel -->
 
