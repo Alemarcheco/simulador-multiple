@@ -514,6 +514,9 @@ internal sealed class SchematicCanvas : Control
             var pen = w == SelectedWire ? new Pen(Select, 2.4) : WirePen(w, live);
             for (var i = 0; i + 1 < pts.Count; i++) dc.DrawLine(pen, ToPx(pts[i]), ToPx(pts[i + 1]));
         }
+        // Números de hilo, en el tramo más largo de cada conductor.
+        foreach (var w in pageWires)
+            if (!string.IsNullOrEmpty(w.Number) && routes.TryGetValue(w.Id, out var pts)) DrawWireNumber(dc, w.Number, pts);
         if (Sim is not null && ShowCurrent)
             foreach (var w in pageWires)
                 if (routes.TryGetValue(w.Id, out var pts)) DrawCurrentDots(dc, w, pts);
@@ -571,6 +574,28 @@ internal sealed class SchematicCanvas : Control
                     SymbolPainter.Draw(dc, new PlacedElement { Type = _placing }, pt, null);
             }
         }
+    }
+
+    private static readonly IBrush WireNumberBrush = new SolidColorBrush(Color.Parse("#7B1FA2"));
+
+    private static void DrawWireNumber(DrawingContext dc, string number, IReadOnlyList<Layout.GridPoint> pts)
+    {
+        var best = -1;
+        double bestLen = 0;
+        for (var i = 0; i + 1 < pts.Count; i++)
+        {
+            var len = Math.Abs(pts[i + 1].X - pts[i].X) + Math.Abs(pts[i + 1].Y - pts[i].Y);
+            if (len > bestLen) { bestLen = len; best = i; }
+        }
+        if (best < 0 || bestLen < 1.5) return;
+        var a = ToPx(pts[best]);
+        var b = ToPx(pts[best + 1]);
+        var mid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+        var t = Text(number, 8.5, WireNumberBrush);
+        // Vertical: el número a la derecha del hilo; horizontal: encima.
+        var at = Math.Abs(a.X - b.X) < 0.5 ? new Point(mid.X + 2, mid.Y - t.Height / 2) : new Point(mid.X - t.Width / 2, mid.Y - t.Height - 1);
+        dc.FillRectangle(Paper, new Rect(at, new Size(t.Width, t.Height)));
+        dc.DrawText(t, at);
     }
 
     private static readonly IBrush XRef = new SolidColorBrush(Color.Parse("#1565C0"));

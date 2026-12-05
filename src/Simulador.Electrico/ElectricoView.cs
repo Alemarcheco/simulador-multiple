@@ -177,6 +177,18 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         yield return new MenuCommand("Cortar", () => _canvas.CutSelection()) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
         yield return new MenuCommand("Copiar", () => _canvas.CopySelection()) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
         yield return new MenuCommand("Pegar", () => _canvas.Paste()) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return MenuCommand.Submenu("Numerar hilos", new[]
+        {
+            new MenuCommand("Seguidos (1, 2, 3…)", () => NumberWires(WireNumberingMode.Sequential))
+            {
+                ToolTip = "Un número por potencial, de hoja en hoja y de izquierda a derecha. Los de la acometida quedan L1, L2, L3, N, PE y los que pasan por una flecha de potencial toman su nombre.",
+            },
+            new MenuCommand("Por hoja y columna (304, 304.1…)", () => NumberWires(WireNumberingMode.PageColumn))
+            {
+                ToolTip = "El número dice dónde empieza el potencial: 304 = hoja 3, columna 4.",
+            },
+            new MenuCommand("Quitar los números", () => { WireNumbering.Clear(_canvas.Schematic); _dirty = true; _canvas.InvalidateVisual(); UpdateTitle(); }),
+        }, MenuNames.Edit) with { SeparatorBefore = true };
         yield return new MenuCommand("Girar", RotateSelected) { Menu = MenuNames.Edit, Shortcut = "R", SeparatorBefore = true };
         yield return new MenuCommand("Borrar", () => _canvas.DeleteSelection()) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => _canvas.Selected is not null || _canvas.SelectedWire is not null };
     }
@@ -525,6 +537,16 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         _canvas.Load(new Schematic());
         _dirty = false;
         UpdateTitle();
+    }
+
+    private void NumberWires(WireNumberingMode mode)
+    {
+        if (_sim is not null) return;
+        var n = WireNumbering.Apply(_canvas.Schematic, _catalog, mode);
+        _dirty = true;
+        _canvas.InvalidateVisual();
+        UpdateTitle();
+        _host.SetStatus($"Numerados {n} potenciales. Tableros usará estos números en su lista de cableado.");
     }
 
     private async Task EditProjectAsync()

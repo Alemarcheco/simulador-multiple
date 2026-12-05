@@ -115,6 +115,11 @@ public static class SchematicImport
         }
 
         // 3. Cada potencial: tipo, sección, bornes del tablero y regleta para lo que va fuera.
+        // Números de hilo puestos en el esquema (Editar › Numerar hilos): se respetan.
+        var schematicNumber = new Dictionary<string, string>();
+        foreach (var w in schematic.Wires.Where(w => !string.IsNullOrWhiteSpace(w.Number)))
+            schematicNumber[Find(w.A.Key)] = w.Number!.Trim();
+        var fixedNumber = new Dictionary<PanelNet, string>();
         var fieldTerminals = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var autoNumber = 0;
         foreach (var members in nets.Values
@@ -123,6 +128,8 @@ public static class SchematicImport
         {
             if (members.Count < 2 && members.All(p => p.T.Behavior != Behavior.Junction)) continue;
             var net = new PanelNet();
+            var (e0, t0, i0) = members[0];
+            if (schematicNumber.TryGetValue(Find(new TerminalRef(e0.Id, t0.Terminals[i0].Id).Key), out var given)) fixedNumber[net] = given;
             Classify(net, members, devices, TagOf);
 
             WireEnd? stripEnd = null;
@@ -175,7 +182,8 @@ public static class SchematicImport
         foreach (var net in result.Nets)
         {
             var supply = net.Ends.FirstOrDefault(e => e.Tag.Equals(SupplyStrip, StringComparison.OrdinalIgnoreCase));
-            net.Number = supply is not null ? supply.Terminal : net.Kind == WireKind.Tierra ? "PE" : (++n2).ToString();
+            net.Number = fixedNumber.TryGetValue(net, out var given) ? given
+                : supply is not null ? supply.Terminal : net.Kind == WireKind.Tierra ? "PE" : (++n2).ToString();
         }
 
         // 5. Regletas como aparatos.
