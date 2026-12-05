@@ -15,6 +15,18 @@ Dibuja el esquema de mando y el de potencia en la misma hoja y simúlalo en tiem
 
 Al pasar el ratón por un componente de la librería aparece abajo una vista ampliada con los bornes numerados, la descripción y las referencias de catálogo, para verlo antes de colocarlo.
 
+## Páginas, portada y cajetín
+<!-- contexto: Páginas -->
+<!-- palabras: pagina, hoja, portada, cajetin, rotulo, datos del proyecto, cliente, revision, indice, columnas -->
+Un esquema es un **proyecto con varias hojas**. Arriba a la izquierda está la lista **Páginas del proyecto**:
+
+- Clic en una hoja para verla. `＋ Hoja` añade una hoja después de la actual; `✎` (o doble clic) cambia su nombre y su descripción; `↑` `↓` la ordenan; `🗑` la borra con lo que tiene dibujado.
+- `Portada` añade una primera hoja con el título, los datos del proyecto y el índice de hojas.
+- **Archivo › Datos del proyecto…**: título, empresa, cliente, obra, número, quién dibujó, fecha y revisión. Salen en la portada y en el **cajetín** de abajo de cada hoja, junto con el nombre de la hoja y «Hoja 2 / 5».
+- Cada hoja tiene un marco con **columnas numeradas** arriba y **filas con letra** a la izquierda, para decir dónde está cada cosa («hoja 3, columna 4»).
+
+La simulación usa todas las hojas a la vez: la bobina `KM1` de la hoja de mando mueve los contactos `KM1` dibujados en la hoja de potencia. Los conductores van dentro de una misma hoja. Los esquemas `.selx` antiguos se abren como un proyecto de una sola hoja.
+
 ## Designaciones: KM1, F2, S1…
 <!-- palabras: designacion, nombre, iec 81346, km1, contacto auxiliar, bobina, mismo aparato -->
 Todo lo que tiene la **misma designación es un mismo aparato**. La bobina `KM1` mueve todos los contactos `KM1`, estén donde estén en la hoja. El relé térmico `F2` abre su contacto `F2` (95-96). Un pulsador doble son dos contactos `S1`.

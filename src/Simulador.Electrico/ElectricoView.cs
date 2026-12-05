@@ -26,6 +26,7 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
     private readonly ManufacturerCatalog _presets = new();
     private readonly SchematicCanvas _canvas;
     private readonly PropertiesPanel _props;
+    private PagesPanel _pages = null!;
     private readonly ListBox _events = new() { FontSize = 12 };
     private readonly TextBox _search = new() { Watermark = "Buscar componente…" };
     private readonly TreeView _palette = new();
@@ -60,6 +61,7 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         _canvas.SelectionChanged += () => _props.Show(_canvas.Selected, _sim is not null);
         _canvas.Modified += () => { _dirty = true; UpdateTitle(); };
         _canvas.Hint += t => _host.SetStatus(t);
+        _canvas.PageChanged += () => { if (_pages is not null) UpdateTitle(); };
         _props.Changed += () => { _dirty = true; _canvas.InvalidateVisual(); UpdateTitle(); };
         _props.MotorLoadChanged += (id, pct) => _sim?.SetMotorLoad(id, pct);
         _props.VfdReferenceChanged += (id, hz) => _sim?.SetVfdReference(id, hz);
@@ -153,6 +155,11 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abrir un esquema .selx" };
         yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save };
         yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
+        yield return new MenuCommand("Datos del proyecto…", () => _ = EditProjectAsync())
+        {
+            SeparatorBefore = true,
+            ToolTip = "Título, cliente, obra, autor, fecha y revisión: salen en la portada y en el cajetín de cada hoja",
+        };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(e => new MenuCommand(e.Item1, () =>
         {
             StopSim(); _path = null; _canvas.Load(e.Item2()); _dirty = false; UpdateTitle();
@@ -188,6 +195,11 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         FillPalette();
         ShowPreview(null);
         var panel = new DockPanel { Width = 260 };
+        _pages = new PagesPanel(_canvas) { CanEdit = () => _sim is null };
+        _pages.Changed += () => { _dirty = true; UpdateTitle(); };
+        var pagesBorder = new Border { Child = _pages, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 6) };
+        SetDock(pagesBorder, Dock.Top);
+        panel.Children.Add(pagesBorder);
         var top = new StackPanel
         {
             Spacing = 6,
@@ -296,7 +308,8 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
     private void UpdateTitle()
     {
         var name = _path is null ? _canvas.Schematic.Name : Path.GetFileName(_path);
-        _host.SetStatus($"{name}{(_dirty ? " (sin guardar)" : "")} · {_canvas.Schematic.Elements.Count} elementos, {_canvas.Schematic.Wires.Count} conductores");
+        var page = _canvas.Page is { } pg ? $" · hoja {_canvas.Schematic.PageNumber(pg.Id)}/{_canvas.Schematic.Pages.Count} «{pg.Name}»" : "";
+        _host.SetStatus($"{name}{(_dirty ? " (sin guardar)" : "")}{page} · {_canvas.Schematic.Elements.Count} elementos, {_canvas.Schematic.Wires.Count} conductores");
     }
 
     private void RotateSelected()
@@ -514,6 +527,27 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         UpdateTitle();
     }
 
+    private async Task EditProjectAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var s = _canvas.Schematic;
+        var p = s.Project;
+        var v = await FormDialog.ShowAsync(owner, "Datos del proyecto",
+        [
+            ("Título del proyecto", s.Name), ("Descripción", s.Description), ("Empresa", p.Company), ("Cliente", p.Client),
+            ("Obra / instalación", p.Site), ("Nº de proyecto", p.Number), ("Dibujó", p.Author),
+            ("Fecha (vacía = hoy)", p.Date), ("Revisión", p.Revision), ("Notas de la portada", p.Notes),
+        ], multilineLast: true);
+        if (v is null) return;
+        s.Name = string.IsNullOrWhiteSpace(v[0]) ? s.Name : v[0].Trim();
+        s.Description = v[1].Trim();
+        (p.Company, p.Client, p.Site, p.Number, p.Author, p.Date, p.Revision, p.Notes) =
+            (v[2].Trim(), v[3].Trim(), v[4].Trim(), v[5].Trim(), v[6].Trim(), v[7].Trim(), v[8].Trim(), v[9].Trim());
+        _canvas.PagesEdited();
+        _dirty = true;
+        UpdateTitle();
+    }
+
     private static readonly FilePickerFileType SelxType = new("Esquema eléctrico (.selx)") { Patterns = ["*.selx"] };
 
     private async Task OpenAsync()
@@ -551,7 +585,8 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             path = file?.TryGetLocalPath();
             if (path is null) return;
         }
-        _canvas.Schematic.Name = Path.GetFileNameWithoutExtension(path);
+        if (string.IsNullOrWhiteSpace(_canvas.Schematic.Name) || _canvas.Schematic.Name == new Schematic().Name)
+            _canvas.Schematic.Name = Path.GetFileNameWithoutExtension(path);
         await File.WriteAllTextAsync(path, _canvas.Schematic.ToJson());
         _path = path;
         _dirty = false;
