@@ -23,8 +23,10 @@ internal sealed class SchematicCanvas : Control
     private const double Margin0 = 2 * G;
     public const int SheetWidth = 110;
     public const int SheetHeight = 70;
+    /// <summary>Alto del cajetín, debajo de la zona de dibujo (en unidades de rejilla).</summary>
+    public const int TitleBlockHeight = 6;
     private const double BaseWidth = SheetWidth * G + 2 * Margin0;
-    private const double BaseHeight = SheetHeight * G + 2 * Margin0;
+    private const double BaseHeight = (SheetHeight + TitleBlockHeight) * G + 2 * Margin0;
     private const double MinZoom = 0.25;
     private const double MaxZoom = 6;
     private const double WheelStep = 1.15;
@@ -42,7 +44,65 @@ internal sealed class SchematicCanvas : Control
     private Point? _panStart;
     private Vector _panScroll;
 
-    public Schematic Schematic { get; private set; } = new();
+    public Schematic Schematic { get; private set; } = new Schematic().EnsurePages();
+
+    /// <summary>Página que se ve y se edita. Los demás elementos siguen simulándose aunque no se vean.</summary>
+    public Guid CurrentPage { get; private set; }
+
+    public SchematicPage? Page => Schematic.Page(CurrentPage);
+
+    private bool IsCover => Page?.Kind == PageKind.Cover;
+
+    private bool OnPage(PlacedElement e) => e.PageId == CurrentPage;
+
+    /// <summary>Elementos de la página que se ve.</summary>
+    private List<PlacedElement> PageElements => IsCover ? [] : Schematic.Elements.Where(OnPage).ToList();
+
+    /// <summary>Conductores de la página que se ve (los dos bornes están siempre en la misma página).</summary>
+    private List<Wire> PageWires
+    {
+        get
+        {
+            if (IsCover) return [];
+            var ids = Schematic.Elements.Where(OnPage).Select(e => e.Id).ToHashSet();
+            return Schematic.Wires.Where(w => ids.Contains(w.A.Element)).ToList();
+        }
+    }
+
+    /// <summary>Cambió la página que se ve (para el árbol de páginas).</summary>
+    public event Action? PageChanged;
+
+    /// <summary>Muestra otra página del proyecto.</summary>
+    public void ShowPage(Guid pageId)
+    {
+        if (Schematic.Page(pageId) is null || pageId == CurrentPage) return;
+        CurrentPage = pageId;
+        Selected = null;
+        SelectedWire = null;
+        _wireStart = null;
+        _drag = null;
+        SelectionChanged?.Invoke();
+        PageChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    /// <summary>Muestra un elemento: cambia a su página y lo selecciona.</summary>
+    public void Reveal(PlacedElement e)
+    {
+        if (e.PageId is { } p) ShowPage(p);
+        Selected = e;
+        SelectedWire = null;
+        SelectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    /// <summary>Avisa de que se cambiaron las páginas o los datos del proyecto (nombre, orden, cajetín).</summary>
+    public void PagesEdited()
+    {
+        if (Schematic.Page(CurrentPage) is null) CurrentPage = Schematic.Pages.First(p => p.Kind == PageKind.Schematic).Id;
+        PageChanged?.Invoke();
+        InvalidateVisual();
+    }
     public Simulator? Sim { get; set; }
 
     /// <summary>Puntos que recorren los cables con la corriente (como Falstad): en continua avanzan, en alterna van y vienen.</summary>
@@ -82,11 +142,13 @@ internal sealed class SchematicCanvas : Control
 
     public void Load(Schematic s)
     {
-        Schematic = s;
+        Schematic = s.EnsurePages();
+        CurrentPage = s.Pages.First(p => p.Kind == PageKind.Schematic).Id;
         Selected = null;
         SelectedWire = null;
         _wireStart = null;
         SelectionChanged?.Invoke();
+        PageChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -171,7 +233,7 @@ internal sealed class SchematicCanvas : Control
 
     private (PlacedElement el, string term)? HitTerminal(Point p)
     {
-        foreach (var e in Schematic.Elements)
+        foreach (var e in PageElements)
         {
             if (!_catalog.TryGet(e.Type, out var t)) continue;
             foreach (var term in t.Terminals)
@@ -186,9 +248,10 @@ internal sealed class SchematicCanvas : Control
     private PlacedElement? HitElement(Point p)
     {
         var (gx, gy) = ToGrid(p);
-        for (var i = Schematic.Elements.Count - 1; i >= 0; i--)
+        var elements = PageElements;
+        for (var i = elements.Count - 1; i >= 0; i--)
         {
-            var e = Schematic.Elements[i];
+            var e = elements[i];
             if (!_catalog.TryGet(e.Type, out var t)) continue;
             var b = Layout.WorldBounds(e, t);
             if (gx >= b.X0 - 0.2 && gx <= b.X1 + 0.2 && gy >= b.Y0 - 0.2 && gy <= b.Y1 + 0.2) return e;
@@ -199,7 +262,7 @@ internal sealed class SchematicCanvas : Control
     private Wire? HitWire(Point p)
     {
         var routes = RouteAll();
-        foreach (var w in Schematic.Wires)
+        foreach (var w in PageWires)
         {
             if (!routes.TryGetValue(w.Id, out var pts)) continue;
             for (var i = 0; i + 1 < pts.Count; i++)
@@ -231,7 +294,8 @@ internal sealed class SchematicCanvas : Control
     private Dictionary<Guid, IReadOnlyList<Layout.GridPoint>> RouteAll()
     {
         var obstacles = new List<Layout.Box>();
-        foreach (var e in Schematic.Elements)
+        var pageWires = PageWires;
+        foreach (var e in PageElements)
             if (_catalog.TryGet(e.Type, out var t) && t.Behavior != Behavior.Junction)
                 obstacles.Add(Layout.WorldBounds(e, t));
 
@@ -242,7 +306,7 @@ internal sealed class SchematicCanvas : Control
             if (!parent.TryGetValue(k, out var p)) { parent[k] = k; return k; }
             return p == k ? k : parent[k] = Find(p);
         }
-        foreach (var w in Schematic.Wires)
+        foreach (var w in pageWires)
         {
             var ra = Find(w.A.Key);
             var rb = Find(w.B.Key);
@@ -251,7 +315,7 @@ internal sealed class SchematicCanvas : Control
 
         var routed = new Dictionary<Guid, IReadOnlyList<Layout.GridPoint>>();
         var segments = new List<(string net, Layout.GridPoint p, Layout.GridPoint q)>();
-        foreach (var w in Schematic.Wires)
+        foreach (var w in pageWires)
         {
             var a = TerminalPos(w.A);
             var b = TerminalPos(w.B);
@@ -428,12 +492,19 @@ internal sealed class SchematicCanvas : Control
     private void RenderSheet(DrawingContext dc)
     {
         dc.DrawRectangle(Paper, null, new Rect(0, 0, BaseWidth, BaseHeight));
+        if (IsCover)
+        {
+            SheetFrame.DrawCover(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
+            return;
+        }
         DrawGrid(dc);
+        SheetFrame.DrawFrame(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
 
         // Conductores (en simulación, en rojo los que tienen tensión).
         var connections = new Dictionary<string, int>();
         var routes = RouteAll();
-        foreach (var w in Schematic.Wires)
+        var pageWires = PageWires;
+        foreach (var w in pageWires)
         {
             connections[w.A.Key] = connections.GetValueOrDefault(w.A.Key) + 1;
             connections[w.B.Key] = connections.GetValueOrDefault(w.B.Key) + 1;
@@ -443,10 +514,10 @@ internal sealed class SchematicCanvas : Control
             for (var i = 0; i + 1 < pts.Count; i++) dc.DrawLine(pen, ToPx(pts[i]), ToPx(pts[i + 1]));
         }
         if (Sim is not null && ShowCurrent)
-            foreach (var w in Schematic.Wires)
+            foreach (var w in pageWires)
                 if (routes.TryGetValue(w.Id, out var pts)) DrawCurrentDots(dc, w, pts);
 
-        foreach (var e in Schematic.Elements)
+        foreach (var e in PageElements)
         {
             if (!_catalog.TryGet(e.Type, out var t)) continue;
             var st = Sim?.Status(e.Id);
@@ -628,7 +699,9 @@ internal sealed class SchematicCanvas : Control
                     var copy = CloneElement(_drag);
                     copy.Id = Guid.NewGuid();
                     if (_catalog.TryGet(copy.Type, out var type)) copy.Tag = SuggestTag(type);
-                    Schematic.Elements.Add(copy);
+                    copy.PageId = CurrentPage;
+                    copy.PageId = CurrentPage;
+        Schematic.Elements.Add(copy);
                     SelectElement(copy);
                     _drag = copy;
                     Hint?.Invoke("Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
@@ -666,6 +739,14 @@ internal sealed class SchematicCanvas : Control
             return;
         }
 
+        if (IsCover)
+        {
+            // En la portada no se dibuja: sus textos salen de los datos del proyecto.
+            if (props.IsLeftButtonPressed) StartPan(e);
+            Hint?.Invoke("La portada se rellena con Archivo › Datos del proyecto…. Elige una hoja de esquema para dibujar.");
+            return;
+        }
+
         if (props.IsRightButtonPressed)
         {
             // Clic derecho sobre un símbolo (sin estar colocando ni cableando): menú para bloquearlo.
@@ -692,6 +773,7 @@ internal sealed class SchematicCanvas : Control
             var (gx, gy) = ToGrid(_mouse);
             var type = _catalog.Get(_placing);
             var placed = new PlacedElement { Type = _placing, X = (int)Math.Round(gx), Y = (int)Math.Round(gy), Tag = SuggestTag(type) };
+            placed.PageId = CurrentPage;
             Schematic.Elements.Add(placed);
             SelectElement(placed);
             Modified?.Invoke();
