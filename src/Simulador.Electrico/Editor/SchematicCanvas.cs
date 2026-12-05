@@ -42,6 +42,11 @@ internal sealed class SchematicCanvas : Control
     private string? _placing;
     private double _zoom = 1;
     private Point? _panStart;
+    // Selección por área (Ctrl o Mayús + arrastrar en el fondo) y grupo seleccionado.
+    private (double X, double Y)? _areaStart;
+    private readonly List<PlacedElement> _group = [];
+    private Dictionary<PlacedElement, (int X, int Y)>? _groupStart;
+    private SchematicMacro? _placingMacro;
     private Vector _panScroll;
 
     public Schematic Schematic { get; private set; } = new Schematic().EnsurePages();
@@ -77,6 +82,7 @@ internal sealed class SchematicCanvas : Control
     {
         if (Schematic.Page(pageId) is null || pageId == CurrentPage) return;
         CurrentPage = pageId;
+        _group.Clear();
         Selected = null;
         SelectedWire = null;
         _wireStart = null;
@@ -119,10 +125,16 @@ internal sealed class SchematicCanvas : Control
     /// <summary>Para imprimir: sin rejilla, sin selección y sin lo que sigue al ratón.</summary>
     public bool PrintMode { get; private init; }
 
+    /// <summary>Sin marco ni cajetín (vista previa de macros).</summary>
+    private bool NoFrame { get; init; }
+
+    /// <summary>Posición en píxeles (al 100 %) de un punto de la rejilla.</summary>
+    public static Point GridPixel(double gx, double gy) => ToPx(gx, gy);
+
     /// <summary>Dibuja una hoja del proyecto en una imagen PNG (para el PDF). <paramref name="scale"/> 1 = 100 %.</summary>
-    public static byte[] RenderPagePng(ElementCatalog catalog, Schematic s, Guid pageId, double scale)
+    public static byte[] RenderPagePng(ElementCatalog catalog, Schematic s, Guid pageId, double scale, bool frame = true)
     {
-        var canvas = new SchematicCanvas(catalog) { PrintMode = true };
+        var canvas = new SchematicCanvas(catalog) { PrintMode = true, NoFrame = !frame };
         canvas.Schematic = s;
         canvas.CurrentPage = pageId;
         var size = new PixelSize((int)Math.Ceiling(BaseWidth * scale), (int)Math.Ceiling(BaseHeight * scale));
@@ -148,12 +160,45 @@ internal sealed class SchematicCanvas : Control
         DoubleTapped += HandleDoubleTapped;
     }
 
+    /// <summary>Símbolos seleccionados juntos (rectángulo con Ctrl o Mayús, o Ctrl+A). Vacío si hay uno solo o ninguno.</summary>
+    public IReadOnlyList<PlacedElement> Group => _group;
+
+    /// <summary>Lo seleccionado: el grupo o el símbolo suelto.</summary>
+    public IReadOnlyList<PlacedElement> SelectionItems => _group.Count > 0 ? _group : Selected is { } one ? [one] : [];
+
+    /// <summary>Selecciona todos los símbolos de la hoja.</summary>
+    public void SelectAllOnPage()
+    {
+        _group.Clear();
+        _group.AddRange(PageElements);
+        Selected = _group.FirstOrDefault();
+        SelectedWire = null;
+        SelectionChanged?.Invoke();
+        Hint?.Invoke($"{_group.Count} símbolos seleccionados. Arrastra uno para mover todos; Supr borra; Ctrl+C copia.");
+        InvalidateVisual();
+    }
+
+    /// <summary>Macro que se está colocando: sigue al ratón y se pone con un clic.</summary>
+    public SchematicMacro? PlacingMacro
+    {
+        get => _placingMacro;
+        set
+        {
+            _placingMacro = value;
+            _placing = null;
+            _wireStart = null;
+            if (value is not null) Hint?.Invoke($"Clic en la hoja para poner la macro «{value.Name}» (esquina superior izquierda). Esc para cancelar.");
+            InvalidateVisual();
+        }
+    }
+
     public string? Placing
     {
         get => _placing;
         set
         {
             _placing = value;
+            _placingMacro = null;
             _wireStart = null;
             if (value is not null) Hint?.Invoke($"Clic en la hoja para colocar «{_catalog.Get(value).Name}». Clic derecho o Esc para terminar.");
             InvalidateVisual();
@@ -164,6 +209,8 @@ internal sealed class SchematicCanvas : Control
     {
         Schematic = s.EnsurePages();
         CurrentPage = s.Pages.First(p => p.Kind == PageKind.Schematic).Id;
+        _group.Clear();
+        _placingMacro = null;
         Selected = null;
         SelectedWire = null;
         _wireStart = null;
@@ -518,7 +565,7 @@ internal sealed class SchematicCanvas : Control
             return;
         }
         if (!PrintMode) DrawGrid(dc);
-        SheetFrame.DrawFrame(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
+        if (!NoFrame) SheetFrame.DrawFrame(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
 
         // Conductores (en simulación, en rojo los que tienen tensión).
         var connections = new Dictionary<string, int>();
@@ -557,7 +604,7 @@ internal sealed class SchematicCanvas : Control
                 if (n >= 2 || t.Behavior == Behavior.Junction) dc.DrawEllipse(Ink, null, p, 3, 3);
                 else if (n == 0 && Sim is null && !PrintMode) dc.DrawEllipse(Paper, new Pen(Muted, 1), p, 2.5, 2.5);
             }
-            if (e == Selected)
+            if (e == Selected || _group.Contains(e))
             {
                 var b = Layout.WorldBounds(e, t);
                 dc.DrawRectangle(null, new Pen(Select, 1.2, new DashStyle([4, 3], 0)),
@@ -591,6 +638,27 @@ internal sealed class SchematicCanvas : Control
                 using (dc.PushOpacity(0.45))
                 using (dc.PushTransform(Matrix.CreateTranslation(ToPx(Math.Round(gx), Math.Round(gy)).X, ToPx(Math.Round(gx), Math.Round(gy)).Y)))
                     SymbolPainter.Draw(dc, new PlacedElement { Type = _placing }, pt, null);
+            }
+            if (_placingMacro is { } macro)
+            {
+                var (gx, gy) = ToGrid(_mouse);
+                var ox = (int)Math.Round(gx);
+                var oy = (int)Math.Round(gy);
+                using (dc.PushOpacity(0.45))
+                    foreach (var me in macro.Elements)
+                    {
+                        if (!_catalog.TryGet(me.Type, out var mt)) continue;
+                        var at = ToPx(me.X + ox, me.Y + oy);
+                        using (dc.PushTransform(Matrix.CreateRotation(Math.PI / 2 * me.Rotation) * Matrix.CreateTranslation(at.X, at.Y)))
+                            SymbolPainter.Draw(dc, me, mt, null);
+                    }
+                dc.DrawRectangle(null, new Pen(Select, 1, new DashStyle([4, 3], 0)), new Rect(ToPx(ox - 0.5, oy - 1), ToPx(ox + macro.Width + 0.5, oy + macro.Height + 0.5)));
+            }
+            if (_areaStart is { } a0)
+            {
+                var (gx, gy) = ToGrid(_mouse);
+                var r = new Rect(ToPx(Math.Min(a0.X, gx), Math.Min(a0.Y, gy)), ToPx(Math.Max(a0.X, gx), Math.Max(a0.Y, gy)));
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, 25, 118, 210)), new Pen(Select, 1, new DashStyle([4, 3], 0)), r);
             }
         }
     }
@@ -791,13 +859,20 @@ internal sealed class SchematicCanvas : Control
                     copy.Id = Guid.NewGuid();
                     if (_catalog.TryGet(copy.Type, out var type)) copy.Tag = SuggestTag(type);
                     copy.PageId = CurrentPage;
-                    copy.PageId = CurrentPage;
-        Schematic.Elements.Add(copy);
+                    Schematic.Elements.Add(copy);
                     SelectElement(copy);
                     _drag = copy;
                     Hint?.Invoke("Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
                 }
-                _drag.X = nx; _drag.Y = ny; _dragMoved = true;
+                if (_groupStart is { } starts && starts.TryGetValue(_drag, out var d0))
+                {
+                    var dx = nx - d0.X;
+                    var dy = ny - d0.Y;
+                    foreach (var (g, p0) in starts)
+                        if (!g.LockPosition) { g.X = p0.X + dx; g.Y = p0.Y + dy; }
+                }
+                else { _drag.X = nx; _drag.Y = ny; }
+                _dragMoved = true;
             }
         }
         InvalidateVisual();
@@ -852,12 +927,23 @@ internal sealed class SchematicCanvas : Control
                 }, hasSize: false).Open(this);
                 return;
             }
-            if (_placing is not null) { Placing = null; Hint?.Invoke("Listo."); }
+            if (_placing is not null || _placingMacro is not null) { Placing = null; Hint?.Invoke("Listo."); }
             _wireStart = null;
             InvalidateVisual();
             return;
         }
         if (!props.IsLeftButtonPressed) return;
+
+        if (_placingMacro is { } placingMacro)
+        {
+            var (gx, gy) = ToGrid(_mouse);
+            var added = placingMacro.Insert(Schematic, CurrentPage, (int)Math.Round(gx), (int)Math.Round(gy), _catalog);
+            _placingMacro = null;
+            SetGroup(added);
+            Hint?.Invoke($"Macro «{placingMacro.Name}» puesta: {added.Count} símbolos. Arrástrala para moverla entera.");
+            Modified?.Invoke();
+            return;
+        }
 
         if (_placing is not null)
         {
@@ -903,7 +989,13 @@ internal sealed class SchematicCanvas : Control
         _wireStart = null;
         if (HitElement(_mouse) is { } hit)
         {
-            SelectElement(hit);
+            var inGroup = _group.Contains(hit) && !e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            if (inGroup)
+            {
+                Selected = hit;
+                SelectionChanged?.Invoke();
+            }
+            else SelectElement(hit);
             if (hit.LockPosition)
             {
                 Hint?.Invoke(ObjectLock.Describe(hit, string.IsNullOrWhiteSpace(hit.Tag) ? "El símbolo" : hit.Tag));
@@ -913,7 +1005,8 @@ internal sealed class SchematicCanvas : Control
             _drag = hit;
             _dragOffset = (gx - hit.X, gy - hit.Y);
             _dragMoved = false;
-            _copyOnDrag = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            _copyOnDrag = !inGroup && e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            _groupStart = inGroup ? _group.ToDictionary(g => g, g => (g.X, g.Y)) : null;
             e.Pointer.Capture(this);
             return;
         }
@@ -925,8 +1018,15 @@ internal sealed class SchematicCanvas : Control
             InvalidateVisual();
             return;
         }
-        // Clic en el fondo: quita la selección y, si se arrastra, desplaza la hoja.
+        // Clic en el fondo: quita la selección y, si se arrastra, desplaza la hoja. Con Ctrl o Mayús, rectángulo
+        // de selección (como en Tableros).
         SelectElement(null);
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            _areaStart = ToGrid(_mouse);
+            e.Pointer.Capture(this);
+            return;
+        }
         StartPan(e);
     }
 
@@ -942,8 +1042,20 @@ internal sealed class SchematicCanvas : Control
             Sim.PointerUp(id);
             _simPressed = null;
         }
+        if (_areaStart is { } a0)
+        {
+            _areaStart = null;
+            var (gx, gy) = ToGrid(_mouse);
+            double x0 = Math.Min(a0.X, gx), x1 = Math.Max(a0.X, gx), y0 = Math.Min(a0.Y, gy), y1 = Math.Max(a0.Y, gy);
+            var inside = PageElements.Where(el => _catalog.TryGet(el.Type, out var t) && Layout.WorldBounds(el, t) is var b &&
+                                                  b.X0 >= x0 - 0.5 && b.X1 <= x1 + 0.5 && b.Y0 >= y0 - 0.5 && b.Y1 <= y1 + 0.5).ToList();
+            SetGroup(inside);
+            Hint?.Invoke(inside.Count == 0 ? "No hay ningún símbolo entero dentro del rectángulo."
+                : $"{inside.Count} símbolos seleccionados. Arrastra uno para mover todos; Supr borra; Ctrl+C copia; Editar › Guardar como macro.");
+        }
         if (_drag is not null && _dragMoved) Modified?.Invoke();
         _drag = null;
+        _groupStart = null;
         _copyOnDrag = false;
         e.Pointer.Capture(null);
     }
@@ -965,6 +1077,10 @@ internal sealed class SchematicCanvas : Control
                 SetZoom(_zoom / (WheelStep * WheelStep));
                 e.Handled = true;
                 return;
+            case Key.A when ctrl && Sim is null && !IsCover:
+                SelectAllOnPage();
+                e.Handled = true;
+                return;
             case Key.F when !ctrl:
                 ZoomToFit();
                 e.Handled = true;
@@ -976,6 +1092,7 @@ internal sealed class SchematicCanvas : Control
             case Key.Escape:
                 _wireStart = null;
                 Placing = null;
+                if (_group.Count > 0) SelectElement(null);
                 Hint?.Invoke("Listo.");
                 break;
             case Key.Delete or Key.Back:
@@ -997,7 +1114,15 @@ internal sealed class SchematicCanvas : Control
 
     public void DeleteSelection()
     {
-        if (Selected is not null)
+        if (_group.Count > 0)
+        {
+            var ids = _group.Where(g => !g.LockPosition).Select(g => g.Id).ToHashSet();
+            Schematic.Elements.RemoveAll(el => ids.Contains(el.Id));
+            Schematic.Wires.RemoveAll(w => ids.Contains(w.A.Element) || ids.Contains(w.B.Element));
+            SelectElement(null);
+            Modified?.Invoke();
+        }
+        else if (Selected is not null)
         {
             var id = Selected.Id;
             Schematic.Elements.Remove(Selected);
@@ -1019,11 +1144,23 @@ internal sealed class SchematicCanvas : Control
     private static PlacedElement? _clip;
     private int _pasteCount;
 
+    private static SchematicMacro? _clipGroup;
+
     public bool CanCopy => Selected is not null;
-    public bool CanPaste => _clip is not null;
+    public bool CanPaste => _clip is not null || _clipGroup is not null;
 
     public void CopySelection()
     {
+        if (_group.Count > 0)
+        {
+            _clipGroup = SchematicMacro.Create(Schematic, _group, "Copia", catalog: _catalog);
+            _clipGroupAt = (_group.Min(g => g.X), _group.Min(g => g.Y));
+            _clip = null;
+            _pasteCount = 0;
+            Hint?.Invoke($"Copiados {_group.Count} símbolos con sus conductores. Ctrl+V pone una copia con nombres nuevos.");
+            return;
+        }
+        _clipGroup = null;
         if (Selected is null) return;
         _clip = CloneElement(Selected);
         _pasteCount = 0;
@@ -1032,6 +1169,13 @@ internal sealed class SchematicCanvas : Control
 
     public void CutSelection()
     {
+        if (_group.Count > 0)
+        {
+            CopySelection();
+            _pasteCount = -1;
+            DeleteSelection();
+            return;
+        }
         if (Selected is null) return;
         CopySelection();
         _pasteCount = -1; // al pegar lo cortado vuelve a su sitio
@@ -1039,8 +1183,18 @@ internal sealed class SchematicCanvas : Control
     }
 
     /// <summary>Pone una copia un poco desplazada, con la designación que le toque (KM2, S3…), sin conductores.</summary>
+    private static (int X, int Y) _clipGroupAt;
+
     public void Paste()
     {
+        if (_clipGroup is { } g)
+        {
+            _pasteCount++;
+            var added = g.Insert(Schematic, CurrentPage, _clipGroupAt.X + 4 * _pasteCount, _clipGroupAt.Y + 4 * _pasteCount, _catalog);
+            SetGroup(added);
+            Modified?.Invoke();
+            return;
+        }
         if (_clip is null) return;
         _pasteCount++;
         var copy = CloneElement(_clip);
@@ -1048,6 +1202,7 @@ internal sealed class SchematicCanvas : Control
         copy.X += 2 * _pasteCount;
         copy.Y += 2 * _pasteCount;
         if (_catalog.TryGet(copy.Type, out var type)) copy.Tag = _pasteCount == 0 ? _clip.Tag : SuggestTag(type);
+        copy.PageId = CurrentPage;
         Schematic.Elements.Add(copy);
         SelectElement(copy);
         Modified?.Invoke();
@@ -1067,8 +1222,19 @@ internal sealed class SchematicCanvas : Control
         LockSize = e.LockSize,
     };
 
+    private void SetGroup(List<PlacedElement> items)
+    {
+        _group.Clear();
+        if (items.Count > 1) _group.AddRange(items);
+        Selected = items.FirstOrDefault();
+        SelectedWire = null;
+        SelectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
     private void SelectElement(PlacedElement? e)
     {
+        _group.Clear();
         Selected = e;
         SelectedWire = null;
         SelectionChanged?.Invoke();
