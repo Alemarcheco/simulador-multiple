@@ -87,6 +87,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         _library.AddRequested += e => AddFromLibrary(e, null, null);
         _library.ReplaceRequested += (d, e) => { if (e.Item is { } item) Replace(d, item); };
         _library.ImportRequested += () => _ = ImportLibraryAsync();
+        _library.DownloadRequested += ShowManufacturers;
         _plate.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
         _door.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
         _faces.LibraryDropped += (e, loc, at) => AddFromLibrary(e, loc, at);
@@ -318,6 +319,10 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         {
             ToolTip = "Añade a la librería los aparatos de paquetes .edz (EPLAN Data Portal o los del simulador) y los modelos 3D STEP tal como se descargan de las webs de los fabricantes (.stp, .step o dentro de un .zip)",
         };
+        yield return new MenuCommand("Descargar modelos 3D de fabricantes…", ShowManufacturers)
+        {
+            ToolTip = "Abre las páginas de descargas CAD de Schneider, Siemens, ABB, Phoenix Contact, Rittal, Eaton, Woodward… y pasa solo a la librería cada modelo 3D (STEP, EDZ) que descargues",
+        };
         yield return new MenuCommand("Abrir…", () => _ = OpenAsync()) { Quick = QuickAction.Open, ToolTip = "Abrir un tablero .tablero", SeparatorBefore = true };
         yield return new MenuCommand("Guardar", () => _ = SaveAsync(false)) { Quick = QuickAction.Save, Shortcut = "Ctrl+S" };
         yield return new MenuCommand("Guardar como…", () => _ = SaveAsync(true)) { Quick = QuickAction.SaveAs };
@@ -543,7 +548,8 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     /// Importa a la librería los archivos elegidos o arrastrados a la ventana. Si se soltaron sobre la placa o la
     /// puerta, además pone allí los aparatos importados (hasta unos pocos; de un paquete grande solo van a la librería).
     /// </summary>
-    private async Task ImportLibraryFilesAsync(IReadOnlyList<string> dropped, DeviceLocation? location, (double X, double Y)? at)
+    /// <returns>El resumen que se enseña en la barra de estado.</returns>
+    private async Task<string> ImportLibraryFilesAsync(IReadOnlyList<string> dropped, DeviceLocation? location, (double X, double Y)? at, string? brandHint = null)
     {
         var paths = new List<string>();
         foreach (var p in dropped)
@@ -555,10 +561,11 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         paths = paths.Except(closed).ToList();
         if (paths.Count == 0)
         {
-            _host.SetStatus(closed.Count > 0
+            var none = closed.Count > 0
                 ? $"{Path.GetFileName(closed[0])}: Tableros importa paquetes .edz, modelos STEP (.stp, .step), .zip del fabricante y macros de EPLAN (.ema). Los archivos nativos de SolidWorks, Inventor, etc. son de formato cerrado: expórtalos en STEP."
-                : "No hay nada que importar.");
-            return;
+                : "No hay nada que importar.";
+            _host.SetStatus(none);
+            return none;
         }
         _host.SetStatus($"Leyendo {paths.Count} archivo(s)…");
         try
@@ -566,6 +573,9 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             var (packages, steps, notes) = await Task.Run(() => LibraryStore.Split(paths));
             var r = await Task.Run(() => LibraryStore.ImportPackages(packages));
             r.Notes.InsertRange(0, notes);
+            // Descargado desde la página de un fabricante: si el STEP no dice su marca, se propone la de esa página.
+            if (!string.IsNullOrWhiteSpace(brandHint))
+                foreach (var c in steps.Where(c => string.IsNullOrWhiteSpace(c.Brand))) c.Brand = brandHint;
 
             // Los STEP se revisan uno a uno (marca, referencia, tipo y frente) antes de guardarlos.
             var chosen = new List<StepImporter.Candidate>();
@@ -609,11 +619,60 @@ internal sealed class TablerosView : DockPanel, IMenuSource
                 msg = $"Importados y colocados {r.Items.Count} aparato(s). " + msg;
             }
             _host.SetStatus(msg);
+            return msg;
         }
         catch (Exception ex)
         {
             _host.SetStatus($"No se pudo importar: {ex.Message}");
+            return $"No se pudo importar: {ex.Message}";
         }
+    }
+
+    // ---- Descargar modelos 3D de las páginas de los fabricantes ----
+
+    private readonly DownloadWatcher _downloads = new();
+    private ManufacturerPortals.Settings? _portalSettings;
+    private ManufacturersDialog? _manufacturers;
+    private readonly List<string> _downloadLog = [];
+    private bool _downloadsHooked;
+
+    /// <summary>Abre (o trae al frente) la ventana de fabricantes, que vigila las descargas mientras el programa sigue abierto.</summary>
+    private void ShowManufacturers()
+    {
+        if (_manufacturers is { } open) { open.Activate(); return; }
+        if (!_downloadsHooked)
+        {
+            _downloadsHooked = true;
+            _downloads.FileReady += path => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = ImportDownloadedAsync([path]));
+            _downloads.FileIgnored += (path, why) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                _host.SetStatus($"Descarga {Path.GetFileName(path)}: no se importa ({why})."));
+            DetachedFromVisualTree += (_, _) => _downloads.Stop();
+        }
+        _portalSettings ??= ManufacturerPortals.Load();
+        var dlg = new ManufacturersDialog(_downloads, _portalSettings, files => ImportDownloadedAsync(files));
+        dlg.SetLog(_downloadLog);
+        dlg.Closed += (_, _) => _manufacturers = null;
+        _manufacturers = dlg;
+        if (TopLevel.GetTopLevel(this) is Window owner) dlg.Show(owner);
+        else dlg.Show();
+    }
+
+    /// <summary>Pasa a la librería lo que se acaba de descargar (de uno en uno, para no abrir dos preguntas a la vez).</summary>
+    private readonly SemaphoreSlim _downloadGate = new(1, 1);
+
+    private async Task ImportDownloadedAsync(IReadOnlyList<string> files)
+    {
+        await _downloadGate.WaitAsync();
+        try
+        {
+            var msg = await ImportLibraryFilesAsync(files, null, null, _downloads.BrandHint);
+            var names = files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} archivos";
+            var line = $"{DateTime.Now:HH:mm}  {names}: {msg}";
+            _downloadLog.Add(line);
+            _manufacturers?.AddLog(line);
+            _library.SelectCategory(LibraryCategory.Devices);
+        }
+        finally { _downloadGate.Release(); }
     }
 
     private void AddCatalogDevice(CatalogItem it)

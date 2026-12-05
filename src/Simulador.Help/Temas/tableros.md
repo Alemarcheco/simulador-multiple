@@ -247,6 +247,19 @@ Los modelos de fabricante pueden venir en **paquetes .edz**, el formato de las d
 - **Medidas**: cada paquete dice de qué ficha salen. Los que no tienen medida en una ficha oficial (por ejemplo Flex500, Vertex o los mandos 800H) aparecen como «medidas típicas»: compruébalas antes de taladrar.
 - **Dónde se guardan**: los importados se copian a `%AppData%\SimuladorMultiple\Librerias`. Para quitar uno, borra su .edz de esa carpeta y vuelve a abrir el programa.
 
+## Descargar modelos 3D de los fabricantes
+<!-- palabras: descargar, fabricantes, pagina, web, navegador, portal, schneider, siemens, abb, phoenix, weidmuller, rittal, eaton, woodward, hager, legrand, rockwell, wago, eplan data portal, traceparts, 3dfindit, step, descargas -->
+**Archivo › Descargar modelos 3D de fabricantes…** (o el botón **🌐 Descargar de fabricantes…** debajo de la librería) abre una ventana con las páginas de descargas CAD de Schneider Electric, Siemens, ABB, Phoenix Contact, Weidmüller, Rittal, Eaton, Rockwell (Allen-Bradley), Woodward, Hager, Legrand y WAGO, y de los portales con muchas marcas (EPLAN Data Portal, TraceParts y 3Dfindit).
+
+1. Pulsa **🌐 Abrir** en el fabricante. La página se abre en tu navegador de siempre, donde ya tienes tus sesiones iniciadas (🔑 = pide cuenta, casi siempre gratuita). Si antes escribes la referencia en **Buscar**, va directo a ella (o a una búsqueda en esa web).
+2. Busca el aparato y descarga su modelo 3D en **STEP** (.stp/.step), el **paquete EPLAN (.edz)** o el .zip que lo trae dentro.
+3. Mientras la ventana está abierta (y después, hasta cerrar el programa) se vigila la carpeta **Descargas**: en cuanto el archivo termina de bajar pasa solo a la librería. En los STEP sale la ventana de siempre para revisar marca (se propone la del fabricante que abriste), referencia y frente. Los .zip que no traen modelos (manuales, PDF) no se importan.
+
+- **Otra carpeta**: si tu navegador guarda las descargas en otro sitio, usa **Cambiar carpeta…**. Desmarca la casilla para dejar de vigilar.
+- **Importar lo descargado hoy** recoge los modelos de las últimas 24 horas que ya estaban en la carpeta (lo que había antes de abrir la ventana no se importa solo).
+- **Otra página**: añade la web de cualquier otro fabricante (Finder, Omron, Lapp…) con su nombre y dirección; queda guardada.
+- El programa no descarga nada por su cuenta: las descargas las haces tú en cada web, con sus condiciones de uso.
+
 ## Piezas escaneadas
 <!-- palabras: escaneo, escaneada, lidar, iphone, móvil, modelo propio, pieza propia, usdz, obj -->
 Un aparato que no está en ninguna librería se puede escanear con el móvil, arreglar en **Diseño 3D** (`Importar escaneo…`) y guardar con `Guardar como aparato…`. Queda en `%AppData%\SimuladorMultiple\Librerias` y aparece en `🧩 Añadir aparato › Librería <marca>` (por omisión «Mis piezas») con su medida y sus colores, en la placa o en la puerta.
