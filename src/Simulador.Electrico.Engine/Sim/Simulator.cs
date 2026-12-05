@@ -106,6 +106,18 @@ public sealed class Simulator
             var b = FindRoot(w.B.Key);
             if (a != b) uf[a] = b;
         }
+        // Flechas de potencial: las que tienen el mismo nombre son el mismo conductor, estén en la hoja que estén.
+        foreach (var group in _elems.Where(e => e.Type.Behavior == Behavior.PageLink && !string.IsNullOrWhiteSpace(e.Placed.Tag))
+                     .GroupBy(e => e.Placed.Tag.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            var first = group.First();
+            foreach (var other in group.Skip(1))
+            {
+                var a = FindRoot(Key(first.Placed.Id, first.Type.Terminals[0].Id));
+                var b = FindRoot(Key(other.Placed.Id, other.Type.Terminals[0].Id));
+                if (a != b) uf[a] = b;
+            }
+        }
         var netIds = new Dictionary<string, int>();
         foreach (var e in _elems)
         {

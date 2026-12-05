@@ -62,7 +62,8 @@ public static class SchematicImport
 
         var devices = new Dictionary<string, PanelDevice>(StringComparer.OrdinalIgnoreCase);
         var strips = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var g in schematic.Elements.Where(e => types[e.Id] is { } t && t.Behavior != Behavior.Junction).GroupBy(TagOf, StringComparer.OrdinalIgnoreCase))
+        // Las flechas de potencial no son aparatos: solo unen el mismo conductor entre hojas.
+        foreach (var g in schematic.Elements.Where(e => types[e.Id] is { } t && t.Behavior is not (Behavior.Junction or Behavior.PageLink)).GroupBy(TagOf, StringComparer.OrdinalIgnoreCase))
         {
             var d = DeviceLibrary.FromSchematic(g.Key, g.ToList(), catalog);
             devices[g.Key] = d;
@@ -90,11 +91,21 @@ public static class SchematicImport
             var b = Find(w.B.Key);
             if (a != b) parent[a] = b;
         }
+        foreach (var g in schematic.Elements.Where(e => types[e.Id]?.Behavior == Behavior.PageLink && !string.IsNullOrWhiteSpace(e.Tag))
+                     .GroupBy(e => e.Tag.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            var first = Find(new TerminalRef(g.First().Id, "1").Key);
+            foreach (var e in g.Skip(1))
+            {
+                var r = Find(new TerminalRef(e.Id, "1").Key);
+                if (r != first) parent[r] = first;
+            }
+        }
 
         var nets = new Dictionary<string, List<(PlacedElement E, ElementType T, int Index)>>();
         foreach (var e in schematic.Elements)
         {
-            if (types[e.Id] is not { } t) continue;
+            if (types[e.Id] is not { } t || t.Behavior == Behavior.PageLink) continue;
             for (var i = 0; i < t.Terminals.Count; i++)
             {
                 var root = Find(new TerminalRef(e.Id, t.Terminals[i].Id).Key);

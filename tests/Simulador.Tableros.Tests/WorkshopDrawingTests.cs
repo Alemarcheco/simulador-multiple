@@ -67,3 +67,16 @@ public class WorkshopDrawingTests
         Assert.Equal(doc.DuctsOf(false).Count(), texts.Count(t => t.StartsWith("Canaleta ")));
     }
 }
+
+public class PageLinkImportTests
+{
+    [Fact]
+    public void LasFlechasDePotencialNoSonAparatosYUnenLosHilos()
+    {
+        var multi = SchematicImport.Analyze(Simulador.Electrico.Engine.Model.Examples.StarDeltaProject());
+        var single = SchematicImport.Analyze(Simulador.Electrico.Engine.Model.Examples.StarDelta());
+        Assert.DoesNotContain(multi.Devices, d => d.Tag is "L1" or "N");
+        Assert.Equal(single.Devices.Count, multi.Devices.Count);
+        Assert.Equal(single.Nets.Count, multi.Nets.Count);
+    }
+}

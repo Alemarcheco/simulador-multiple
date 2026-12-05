@@ -12,7 +12,7 @@ namespace Simulador.Electrico.Editor;
 internal static class SheetFrame
 {
     /// <summary>Ancho de cada columna del marco, en unidades de rejilla.</summary>
-    public const int ColumnWidth = 10;
+    public const int ColumnWidth = Engine.Model.CrossReferences.ColumnWidth;
     /// <summary>Alto de cada fila del marco, en unidades de rejilla.</summary>
     public const int RowHeight = 10;
 

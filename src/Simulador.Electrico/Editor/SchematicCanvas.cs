@@ -126,6 +126,7 @@ internal sealed class SchematicCanvas : Control
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         ClipToBounds = true;
+        DoubleTapped += HandleDoubleTapped;
     }
 
     public string? Placing
@@ -572,6 +573,50 @@ internal sealed class SchematicCanvas : Control
         }
     }
 
+    private static readonly IBrush XRef = new SolidColorBrush(Color.Parse("#1565C0"));
+
+    private IEnumerable<(string, IBrush)> CrossReferenceLines(PlacedElement e, ElementType t)
+    {
+        if (string.IsNullOrWhiteSpace(e.Tag)) yield break;
+        if (t.IsCoil)
+        {
+            foreach (var (_, kind, where) in CrossReferences.ContactsOf(Schematic, _catalog, e).Take(8))
+                yield return ($"{kind} {where}", XRef);
+        }
+        else if (t.IsFollowerContact && CrossReferences.CoilOf(Schematic, _catalog, e) is { } coil)
+            yield return ($"bobina {CrossReferences.Location(Schematic, coil)}", XRef);
+        else if (t.Behavior == Behavior.PageLink)
+        {
+            var targets = CrossReferences.LinkTargets(Schematic, _catalog, e);
+            yield return (targets.Count == 0 ? "sin continuación" : "→ " + string.Join(" ", targets.Take(4).Select(x => CrossReferences.Location(Schematic, x))),
+                targets.Count == 0 ? Fault : XRef);
+        }
+    }
+
+    /// <summary>
+    /// Doble clic: en una flecha de potencial salta a la siguiente con el mismo nombre; en un contacto, a su bobina;
+    /// en una bobina, al primer contacto que esté en otra hoja.
+    /// </summary>
+    private void HandleDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Sim is not null || IsCover) return;
+        var p = e.GetPosition(this);
+        if (HitElement(new Point(p.X / _zoom, p.Y / _zoom)) is not { } el || !_catalog.TryGet(el.Type, out var t)) return;
+        PlacedElement? target = null;
+        if (t.Behavior == Behavior.PageLink)
+        {
+            var all = CrossReferences.LinkTargets(Schematic, _catalog, el);
+            target = all.FirstOrDefault();
+        }
+        else if (t.IsFollowerContact) target = CrossReferences.CoilOf(Schematic, _catalog, el);
+        else if (t.IsCoil) target = CrossReferences.ContactsOf(Schematic, _catalog, el).Select(c => c.Contact).FirstOrDefault(c => c.PageId != el.PageId);
+        if (target is null) return;
+        _drag = null;
+        Reveal(target);
+        Hint?.Invoke($"{target.Tag} en {CrossReferences.Location(Schematic, target)}");
+        e.Handled = true;
+    }
+
     private void DrawGrid(DrawingContext dc)
     {
         var minor = new Pen(new SolidColorBrush(Color.Parse("#EEF1F5")), 1);
@@ -649,6 +694,8 @@ internal sealed class SchematicCanvas : Control
                 _ => "DISPARADO",
             }, Fault));
         }
+        // Referencias cruzadas: contactos de cada bobina, bobina de cada contacto y destino de cada flecha.
+        if (st is null) lines.AddRange(CrossReferenceLines(e, t));
         var ly = y + 1.0;
         foreach (var (text, brush) in lines)
         {

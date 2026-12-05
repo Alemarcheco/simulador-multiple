@@ -25,7 +25,16 @@ Un esquema es un **proyecto con varias hojas**. Arriba a la izquierda está la l
 - **Archivo › Datos del proyecto…**: título, empresa, cliente, obra, número, quién dibujó, fecha y revisión. Salen en la portada y en el **cajetín** de abajo de cada hoja, junto con el nombre de la hoja y «Hoja 2 / 5».
 - Cada hoja tiene un marco con **columnas numeradas** arriba y **filas con letra** a la izquierda, para decir dónde está cada cosa («hoja 3, columna 4»).
 
-La simulación usa todas las hojas a la vez: la bobina `KM1` de la hoja de mando mueve los contactos `KM1` dibujados en la hoja de potencia. Los conductores van dentro de una misma hoja. Los esquemas `.selx` antiguos se abren como un proyecto de una sola hoja.
+La simulación usa todas las hojas a la vez: la bobina `KM1` de la hoja de mando mueve los contactos `KM1` dibujados en la hoja de potencia. Los conductores van dentro de una misma hoja; para seguir un conductor en otra hoja usa una **flecha de potencial**. Los esquemas `.selx` antiguos se abren como un proyecto de una sola hoja.
+
+## Flechas de potencial y referencias cruzadas
+<!-- palabras: flecha de potencial, continuacion, salto de hoja, referencia cruzada, contactos de la bobina, donde esta, columna, L1, N, 24V -->
+- **Flecha de potencial** (librería › Medida y conexión): cablea el conductor hasta la flecha y ponle un nombre (`L1`, `N`, `24V`, `X1:5`…). Todas las flechas con el mismo nombre son el mismo conductor, también en la simulación. Al lado se ve dónde sigue: `→ /3.2` es hoja 3, columna 2. Si sale en rojo «sin continuación», falta la otra flecha.
+- **Bajo cada bobina** aparece la lista de sus contactos con el tipo y el sitio: `Principal /2.1`, `NA /3.4`, `NC temp. /3.5`.
+- **Junto a cada contacto** sale dónde está su bobina: `bobina /3.1`.
+- **Doble clic** en una flecha salta a la otra; en un contacto, a su bobina; en una bobina, a su primer contacto de otra hoja.
+
+Ejemplo: **Archivo › Ejemplos › Estrella-triángulo en varias hojas** (portada, potencia y mando, con L1 y N pasando de hoja).
 
 ## Designaciones: KM1, F2, S1…
 <!-- palabras: designacion, nombre, iec 81346, km1, contacto auxiliar, bobina, mismo aparato -->
