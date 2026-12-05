@@ -373,6 +373,21 @@ internal sealed class TablerosView : DockPanel, IMenuSource
             new MenuCommand("En horizontal, mismo hueco", () => DistributeSelected(true)) { IsEnabled = () => ActiveCanvas.SelectedItems.Count > 2 },
             new MenuCommand("En vertical, mismo hueco", () => DistributeSelected(false)) { IsEnabled = () => ActiveCanvas.SelectedItems.Count > 2 },
         }, MenuNames.Edit);
+        yield return MenuCommand.Submenu("Regletas", new[]
+        {
+            new MenuCommand("Un borne por cable, con puentes", () => SetStrips(bridges: true, null))
+            {
+                ToolTip = "Cada cable de fuera llega a su propio borne; los bornes vecinos del mismo hilo se unen con un puente enchufable (como se monta de verdad)",
+            },
+            new MenuCommand("Cables del mismo hilo en un solo borne", () => SetStrips(bridges: false, null))
+            {
+                ToolTip = "Como antes: los cables que comparten hilo van al mismo borne, sin puentes",
+            },
+            new MenuCommand("Sin bornes de reserva", () => SetStrips(null, 0)) { SeparatorBefore = true },
+            new MenuCommand("2 bornes de reserva en X1", () => SetStrips(null, 2)),
+            new MenuCommand("5 bornes de reserva en X1", () => SetStrips(null, 5)),
+            new MenuCommand("10 bornes de reserva en X1", () => SetStrips(null, 10)),
+        }, MenuNames.Edit);
         yield return new MenuCommand("Distribuir automáticamente", () => { AutoLayout.Arrange(_doc); PanelBuilder.SuggestFan(_doc); Commit("Distribuir"); }) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Actualizar desde el esquema", UpdateFromOpenSchematic) { Menu = MenuNames.Edit };
         yield return new MenuCommand("Enlazar con el plano…", () => _ = OpenLinkDialogAsync(null))
@@ -1053,6 +1068,22 @@ internal sealed class TablerosView : DockPanel, IMenuSource
     private void FromOpenSchematic()
     {
         if (OpenSchematic() is { } s) Load(PanelBuilder.FromSchematic(s), null);
+    }
+
+    /// <summary>Cambia cómo se hacen las regletas y las rehace desde el esquema del tablero.</summary>
+    private void SetStrips(bool? bridges, int? spares)
+    {
+        if (_doc.Schematic is null)
+        {
+            _host.SetStatus("Este tablero no viene de un esquema: las regletas se hacen al crearlo desde el esquema.");
+            return;
+        }
+        if (bridges is { } b) _doc.Strips.Bridges = b;
+        if (spares is { } n) _doc.Strips.Spares = n;
+        PanelBuilder.UpdateFromSchematic(_doc, _doc.Schematic);
+        var strips = string.Join(", ", _doc.Devices.Where(d => d.Kind == "regleta").Select(d => $"{d.Tag} ({d.Terminals.Count / 2})"));
+        Commit($"Regletas rehechas: {(_doc.Strips.Bridges ? $"un borne por cable, {_doc.Bridges.Count} puentes" : "cables del mismo hilo en un borne")}" +
+               $"{(_doc.Strips.Spares > 0 ? $", {_doc.Strips.Spares} de reserva en X1" : "")} · {strips}");
     }
 
     private void UpdateFromOpenSchematic()

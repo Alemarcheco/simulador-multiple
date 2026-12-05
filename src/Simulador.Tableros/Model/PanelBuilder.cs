@@ -8,13 +8,15 @@ public static class PanelBuilder
     /// <summary>Tablero nuevo: aparatos del esquema, barra de tierra, distribución automática y cableado.</summary>
     public static PanelDocument FromSchematic(Schematic schematic)
     {
-        var analysis = SchematicImport.Analyze(schematic);
         var doc = new PanelDocument
         {
             Name = $"Tablero · {schematic.Name}",
             Description = $"Generado desde el esquema «{schematic.Name}».",
             Schematic = schematic.Clone(),
+            // Tableros nuevos: un borne por cable de campo, con puentes.
+            Strips = new StripSettings { Bridges = true },
         };
+        var analysis = SchematicImport.Analyze(schematic, stripSettings: doc.Strips);
         doc.Devices.AddRange(analysis.Devices);
         doc.Cables.AddRange(analysis.Cables);
         if (analysis.Cables.Any(c => c.WithPe)) doc.Devices.Add(DeviceLibrary.Create("barra_pe", "PE"));
@@ -31,7 +33,7 @@ public static class PanelBuilder
     /// </summary>
     public static string UpdateFromSchematic(PanelDocument doc, Schematic schematic)
     {
-        var analysis = SchematicImport.Analyze(schematic);
+        var analysis = SchematicImport.Analyze(schematic, stripSettings: doc.Strips);
         var added = new List<string>();
         var removed = new List<string>();
         var kept = new List<PanelDevice>();
@@ -71,7 +73,7 @@ public static class PanelBuilder
         }
         // Lo que se añadió a mano (sin estar en el esquema) se queda.
         var manual = doc.Devices.Where(d => analysis.Devices.All(a => !a.Tag.Equals(d.Tag, StringComparison.OrdinalIgnoreCase))
-                                            && (doc.Schematic is null || SchematicImport.Analyze(doc.Schematic).Devices.All(a => !a.Tag.Equals(d.Tag, StringComparison.OrdinalIgnoreCase))))
+                                            && (doc.Schematic is null || SchematicImport.Analyze(doc.Schematic, stripSettings: doc.Strips).Devices.All(a => !a.Tag.Equals(d.Tag, StringComparison.OrdinalIgnoreCase))))
             .ToList();
         foreach (var d in doc.Devices)
             if (analysis.Devices.All(a => !a.Tag.Equals(d.Tag, StringComparison.OrdinalIgnoreCase)) && !manual.Contains(d)) removed.Add(d.Tag);

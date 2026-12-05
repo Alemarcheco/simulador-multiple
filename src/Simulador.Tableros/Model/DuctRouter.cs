@@ -99,8 +99,9 @@ public static class DuctRouter
     {
         if (doc.Schematic is not null)
         {
-            var analysis = SchematicImport.Analyze(doc.Schematic);
-            doc.Wires = BuildWires(doc, analysis.Nets);
+            var analysis = SchematicImport.Analyze(doc.Schematic, stripSettings: doc.Strips);
+            doc.Bridges = analysis.Bridges;
+            doc.Wires = BuildWires(doc, analysis.Nets, analysis.Bridges);
         }
         return Route(doc);
     }
@@ -109,12 +110,15 @@ public static class DuctRouter
     /// Conductores de cada potencial: une los bornes en cadena empezando por el de más arriba y yendo siempre al más
     /// cercano, para que ningún borne reciba más de dos hilos.
     /// </summary>
-    public static List<PanelWire> BuildWires(PanelDocument doc, IEnumerable<PanelNet> nets)
+    public static List<PanelWire> BuildWires(PanelDocument doc, IEnumerable<PanelNet> nets, IReadOnlyList<StripBridge>? bridges = null)
     {
+        // Los bornes puenteados van juntos: el hilo llega solo al primero de cada grupo.
+        var bridged = new HashSet<WireEnd>();
+        foreach (var b in bridges ?? []) bridged.Add(new WireEnd(b.Strip, b.B));
         var wires = new List<PanelWire>();
         foreach (var net in nets)
         {
-            var points = net.Ends.Select(e => (End: e, P: Position(doc, e))).Where(p => p.P is not null)
+            var points = net.Ends.Where(e => !bridged.Contains(e)).Select(e => (End: e, P: Position(doc, e))).Where(p => p.P is not null)
                 .Select(p => (p.End, P: p.P!.Value)).ToList();
             if (points.Count < 2) continue;
             var chain = new List<(WireEnd End, (double X, double Y) P)>();

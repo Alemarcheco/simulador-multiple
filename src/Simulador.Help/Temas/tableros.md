@@ -148,6 +148,13 @@ La vista previa enseña el aparato con un trozo de placa gris detrás. Al girar,
 
 Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo › Exportar listas (CSV)** están todas.
 
+## Regletas: un borne por cable, puentes y reserva
+<!-- palabras: regleta, borne, puente, puentes enchufables, reserva, bornes libres, X1, varios cables en un borne -->
+- Al crear el tablero desde el esquema, cada cable que sale hacia fuera llega a **su propio borne**. Si dos cables llevan el mismo hilo (dos motores en paralelo, el neutro de varias lámparas…), sus bornes quedan juntos y se unen con un **puente enchufable** (la barra roja sobre la regleta). El hilo de dentro llega solo al primero.
+- **Editar › Regletas** cambia esto: «Un borne por cable, con puentes» o «Cables del mismo hilo en un solo borne» (como antes), y añade **bornes de reserva** al final de X1 (2, 5 o 10). Las regletas se rehacen desde el esquema conservando su sitio.
+- El **plano de bornes** (pestaña Bornes y cables) tiene la columna «Puente con», marca los de reserva, y la **lista de materiales** cuenta los puentes.
+- Los tableros guardados antes siguen como estaban hasta que eliges una opción en Editar › Regletas.
+
 ## Lista de materiales
 <!-- contexto: Materiales -->
 <!-- palabras: materiales, bom, presupuesto, referencias, cantidad, pedido, compra -->

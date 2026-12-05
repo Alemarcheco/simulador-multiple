@@ -152,7 +152,7 @@ public static class PanelChecks
         // Coherencia con el esquema.
         if (doc.Schematic is not null)
         {
-            var analysis = SchematicImport.Analyze(doc.Schematic);
+            var analysis = SchematicImport.Analyze(doc.Schematic, stripSettings: doc.Strips);
             foreach (var d in analysis.Devices.Where(d => doc.FindTag(d.Tag) is null))
                 list.Add(new(CheckLevel.Error, $"{d.Tag} está en el esquema y falta en el tablero. Usa «Actualizar desde el esquema».", d.Tag));
             foreach (var d in doc.Devices.Where(d => d.Location != DeviceLocation.Field && d.Kind is not ("barra_pe") && analysis.Devices.All(a => !a.Tag.Equals(d.Tag, StringComparison.OrdinalIgnoreCase))))
