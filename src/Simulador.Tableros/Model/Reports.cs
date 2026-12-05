@@ -93,11 +93,12 @@ public static class Reports
             rows.Add(("Montaje", Math.Round(g.Sum(k => k.Length) / 1000, 2), "m", what, "", model?.FullReference ?? ""));
         }
 
-        // Conductores (+10 % de recortes).
+        // Conductores por calibre (+10 % de recortes) y los terminales que van con cada calibre.
+        var unit = doc.GaugeUnit;
         foreach (var g in doc.Wires.GroupBy(w => (w.Section, w.Color)).OrderByDescending(g => g.Key.Section))
-            rows.Add(("Cableado", Math.Ceiling(g.Sum(w => w.Length) * 1.1 / 1000), "m", $"Conductor flexible H07V-K {N(g.Key.Section)} mm² {g.Key.Color.ToLowerInvariant()}", "", ""));
-        foreach (var g in doc.Wires.GroupBy(w => w.Section).OrderBy(g => g.Key))
-            rows.Add(("Cableado", 2 * g.Count(), "ud", $"Puntera aislada para {N(g.Key)} mm²", "", ""));
+            rows.Add(("Cableado", Math.Ceiling(g.Sum(w => w.Length) * 1.1 / 1000), "m", $"{WireGauge.ConductorName(g.Key.Section, unit)} {g.Key.Color.ToLowerInvariant()}", Potentials(g), ""));
+        foreach (var (t, count) in WireGauge.Terminals(doc))
+            rows.Add(("Terminales", count, "ud", t.Description, "", ""));
         if (doc.Wires.Count > 0)
             rows.Add(("Cableado", 2 * doc.Wires.Count, "ud", "Marcador de hilo (número de potencial)", "", ""));
         foreach (var c in doc.Cables)
@@ -110,6 +111,43 @@ public static class Reports
         return new ReportTable("Lista de materiales", ["Pos.", "Grupo", "Cant.", "Ud.", "Descripción", "Designaciones", "Referencia"], table);
     }
 
+    private static string Potentials(IEnumerable<PanelWire> wires)
+    {
+        var numbers = wires.Select(w => w.Number).Distinct().OrderBy(n => int.TryParse(n, out var i) ? i : int.MaxValue).ThenBy(n => n).ToList();
+        return numbers.Count <= 12 ? string.Join(", ", numbers) : $"{string.Join(", ", numbers.Take(12))}… ({numbers.Count} potenciales)";
+    }
+
+    /// <summary>Metros de cable por calibre (todos los colores juntos, con +10 % de recortes), para pedir bobinas.</summary>
+    public static ReportTable WireByGauge(PanelDocument doc)
+    {
+        var rows = doc.Wires.GroupBy(w => w.Section).OrderByDescending(g => g.Key).Select(g => (IReadOnlyList<string>)
+        [
+            WireGauge.Label(g.Key, doc.GaugeUnit), g.Count().ToString(), N(g.Sum(w => w.Length) / 1000, "0.0"), N(Math.Ceiling(g.Sum(w => w.Length) * 1.1 / 1000), "0"),
+            string.Join(", ", g.Select(w => w.Color.ToLowerInvariant()).Distinct()),
+            Origin(doc, g),
+        ]).ToList();
+        return new ReportTable("Cable por calibre", ["Calibre", "Hilos", "Largo (m)", "A pedir +10 % (m)", "Colores", "Calibre fijado por"], rows);
+    }
+
+    private static string Origin(PanelDocument doc, IEnumerable<PanelWire> wires)
+    {
+        var parts = new List<string>();
+        foreach (var w in wires)
+            parts.Add(doc.SectionByWire.ContainsKey(w.Number) ? "usted (por potencial)"
+                : doc.SectionByKind.TryGetValue(w.Kind, out var k) && k > 0 ? $"usted ({KindName(w.Kind)})"
+                : "cálculo del esquema");
+        return string.Join(", ", parts.Distinct());
+    }
+
+    public static string KindName(WireKind k) => k switch
+    {
+        WireKind.Potencia => "potencia",
+        WireKind.Neutro => "neutro",
+        WireKind.Mando => "mando CA",
+        WireKind.MandoDc => "mando CC",
+        _ => "tierra",
+    };
+
     /// <summary>Lista de cableado de-a (lo que necesita el montador o una máquina de corte y marcado).</summary>
     public static ReportTable WireList(PanelDocument doc)
     {
@@ -117,9 +155,9 @@ public static class Reports
             .OrderBy(w => int.TryParse(w.Number, out var n) ? n : -1).ThenBy(w => w.Number)
             .Select((w, i) => (IReadOnlyList<string>)
             [
-                (i + 1).ToString(), w.Number, w.From.ToString(), w.To.ToString(), N(w.Section), w.Color, N(w.Length, "0"), N(w.Reserve, "0"), w.Kind.ToString(),
+                (i + 1).ToString(), w.Number, w.From.ToString(), w.To.ToString(), WireGauge.Label(w.Section, doc.GaugeUnit), w.Color, N(w.Length, "0"), N(w.Reserve, "0"), w.Kind.ToString(),
             ]).ToList();
-        return new ReportTable("Lista de cableado", ["Nº", "Hilo", "Desde", "Hasta", "Sección (mm²)", "Color", "Longitud (mm)", "De ella, reserva (mm)", "Tipo"], rows);
+        return new ReportTable("Lista de cableado", ["Nº", "Hilo", "Desde", "Hasta", "Calibre", "Color", "Longitud (mm)", "De ella, reserva (mm)", "Tipo"], rows);
     }
 
     /// <summary>Plano de bornes: cada borne de regleta, qué hilo le llega por dentro y qué cable sale por fuera.</summary>

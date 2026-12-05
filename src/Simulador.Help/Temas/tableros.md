@@ -83,11 +83,13 @@ El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la
 
 ## Cableado y bornes
 <!-- contexto: Cableado -->
-<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->
+<!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, calibre, awg, kcmil, mm2, puntera, terminal, ojal, horquilla, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->
 - **Cableado**: cada hilo de borne a borne (`KM1:2 → F2:1`), con el **número de su potencial**, la sección, el color y el largo. Los hilos de un mismo potencial se encadenan del más alto al más cercano, para que ningún borne reciba más de dos.
 - Colores: potencia negro, neutro azul claro, mando en alterna rojo, mando en continua azul oscuro, tierra verde-amarillo. La sección de potencia sale de la corriente de la protección; el mando, 1 mm² (0,75 mm² en continua).
 - El largo va por las canaletas por el camino más corto, más 60 mm por punta para pelar y peinar, más la **reserva de cable** de cada conexión.
 - **Reserva de cable**: en cada conexión el hilo sale del borne, entra en la canaleta, sigue un poco en sentido contrario a su camino, da la vuelta en **U** y regresa, de modo que la reserva queda **dentro de la canaleta**. Sirve para rehacer la punta o cambiar el aparato sin tender otro hilo. Se ve en la placa y en la **Vista 3D** (quita las **Tapas de canaleta** para ver los hilos por dentro) y se suma al largo; la columna «De ella, reserva» de la lista de cableado dice cuánto es. Se cambia en las propiedades del armario (sin nada seleccionado), apartado **Cableado**: 80 mm por punta de serie, 0 la quita.
+- **Calibre del cable (mm² o AWG)**: en las propiedades del armario (sin nada seleccionado), apartado **Cableado**, elige si trabajas en **mm²** o en **AWG / kcmil** y el calibre de cada tipo de hilo (potencia, neutro, tierra, mando CA, mando CC); «Automático» deja el que sale del esquema. Para un potencial concreto, en la pestaña **Cableado** elige el hilo, escribe el calibre (`2,5`, `2,5 mm²`, `14 AWG`, `#12`, `1/0`, `250 kcmil`) y pulsa **Fijar calibre**; **A todos los de su tipo** lo pone a todos los hilos de ese tipo y **Volver al calculado** lo quita. Lo que fijas se guarda en el archivo y se respeta aunque se vuelva a generar el cableado desde el esquema. Si cambias a AWG, lo calculado pasa al calibre AWG que lo cubre (2,5 mm² → 12 AWG).
+- **Terminales por calibre**: también en **Cableado**, elige qué va en las puntas: **punteras** (DIN 46228-4, con su color: 1 mm² roja, 1,5 negra, 2,5 azul, 4 gris, 6 amarilla…; puntera **doble** cuando dos hilos del mismo calibre van al mismo borne), **horquillas** u **ojales preaislados** (rojo 22–16 AWG, azul 16–14 AWG, amarillo 12–10 AWG). A la barra de tierra siempre va ojal y por encima de 16 mm² terminal tubular de compresión.
 - **Bornes y cables**: el plano de cada regleta (qué hilo llega por dentro y qué cable sale por fuera) y la lista de **cables de campo** (por ejemplo `4G2,5` para un motor).
 
 Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo › Exportar listas (CSV)** están todas.
@@ -95,7 +97,7 @@ Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo 
 ## Lista de materiales
 <!-- contexto: Materiales -->
 <!-- palabras: materiales, bom, presupuesto, referencias, cantidad, pedido, compra -->
-Agrupa los aparatos iguales en una línea con sus designaciones, y añade lo que se olvida: placa de montaje, metros de carril y de canaleta, bornes por sección, tapas y topes finales, metros de conductor por sección y color (+10 % de recortes), punteras, marcadores, mangueras y prensaestopas. Escribe la **referencia del fabricante** en Propiedades de cada aparato y aparecerá en su columna.
+Agrupa los aparatos iguales en una línea con sus designaciones, y añade lo que se olvida: placa de montaje, metros de carril y de canaleta, bornes por sección, tapas y topes finales, metros de conductor por calibre y color (+10 % de recortes), los **terminales o punteras de cada calibre** (con las dobles donde van dos hilos), marcadores, mangueras y prensaestopas. Escribe la **referencia del fabricante** en Propiedades de cada aparato y aparecerá en su columna. Debajo, la tabla **Cable por calibre** suma los metros de cada calibre (todos los colores juntos) para pedir bobinas, y dice si el calibre lo fijaste tú o sale del esquema.
 
 ## Comprobaciones y temperatura
 <!-- contexto: Comprobaciones -->

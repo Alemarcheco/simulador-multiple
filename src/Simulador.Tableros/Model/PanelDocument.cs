@@ -31,6 +31,14 @@ public sealed class PanelDocument
     /// </summary>
     public double WireReserve { get; set; } = DefaultWireReserve;
     public const double DefaultWireReserve = 80;
+    /// <summary>Cómo se escriben y se piden los calibres: mm² (IEC) o AWG/kcmil.</summary>
+    public GaugeUnit GaugeUnit { get; set; } = GaugeUnit.Mm2;
+    /// <summary>Qué se pone en las puntas que van a bornes: punteras, horquillas u ojales.</summary>
+    public TerminalStyle TerminalStyle { get; set; } = TerminalStyle.Puntera;
+    /// <summary>Calibre (mm²) que el usuario fija para cada tipo de hilo. Sin entrada = el calculado desde el esquema.</summary>
+    public Dictionary<WireKind, double> SectionByKind { get; set; } = [];
+    /// <summary>Calibre (mm²) que el usuario fija para un potencial (número de hilo). Manda sobre el del tipo.</summary>
+    public Dictionary<string, double> SectionByWire { get; set; } = [];
 
     public PanelDevice? FindDevice(Guid id) => Devices.FirstOrDefault(d => d.Id == id);
     public PanelDevice? FindTag(string tag) => Devices.FirstOrDefault(d => string.Equals(d.Tag, tag, StringComparison.OrdinalIgnoreCase));
@@ -300,6 +308,8 @@ public sealed class PanelWire
     public WireEnd To { get; set; } = new("", "");
     public WireKind Kind { get; set; }
     public double Section { get; set; } = 1;
+    /// <summary>Sección calculada desde el esquema (mm²), antes de aplicar el calibre que pide el usuario. 0 = aún sin calcular.</summary>
+    public double AutoSection { get; set; }
     public string Color { get; set; } = "Rojo";
     /// <summary>Longitud por las canaletas más la reserva de las puntas (mm). Lo rellena <see cref="DuctRouter"/>.</summary>
     public double Length { get; set; }
