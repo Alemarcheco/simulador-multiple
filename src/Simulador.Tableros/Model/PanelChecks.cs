@@ -47,6 +47,17 @@ public static class PanelChecks
         var plate = doc.OnPlate.ToList();
         string N(double v, string f = "0") => v.ToString(f, Es);
         foreach (var note in doc.ImportNotes) list.Add(new(CheckLevel.Info, "Plano PDF: " + note));
+        if (doc.Plan is { } plan)
+        {
+            var missing = PlanLinker.Unlinked(doc).Where(p => p.Location != DeviceLocation.Field).Select(p => p.Tag).ToList();
+            if (missing.Count > 0)
+                list.Add(new(CheckLevel.Aviso, $"{missing.Count} aparatos del plano «{plan.FileName}» todavía no están enlazados con ninguno del tablero: " +
+                                               string.Join(", ", missing.Take(20)) + (missing.Count > 20 ? "…" : "") + ". Usa «🔗 Enlazar con el plano»."));
+            var loose = doc.Devices.Where(d => d.PlanTag is null && d.Location is DeviceLocation.Plate or DeviceLocation.Door && !DeviceLibrary.IsEnclosureAccessory(d.Kind))
+                .Select(d => d.Tag).ToList();
+            if (loose.Count > 0)
+                list.Add(new(CheckLevel.Info, $"Aparatos del tablero sin enlazar con el plano (no les llegan sus hilos): {string.Join(", ", loose.Take(20))}{(loose.Count > 20 ? "…" : "")}."));
+        }
 
         foreach (var d in plate)
         {
