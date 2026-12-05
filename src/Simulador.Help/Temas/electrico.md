@@ -36,6 +36,19 @@ La simulación usa todas las hojas a la vez: la bobina `KM1` de la hoja de mando
 
 Ejemplo: **Archivo › Ejemplos › Estrella-triángulo en varias hojas** (portada, potencia y mando, con L1 y N pasando de hoja).
 
+## Informes y PDF del proyecto
+<!-- palabras: informe, lista de materiales, bom, plano de bornes, regleta, lista de cables, conductores, indice, pdf, imprimir, csv, excel -->
+
+**Archivo › Informes del proyecto…** saca del esquema, cada vez que lo abres, cinco listas:
+
+- **Índice de hojas**: número, nombre y descripción de cada hoja.
+- **Lista de aparatos**: cada designación una vez (la bobina y los contactos de KM1 son un solo aparato), con sus partes y dónde está cada una (/hoja.columna).
+- **Lista de materiales**: cantidad de cada aparato para pedirlo. Se agrupan por el campo «Referencia»; los que no la tienen, por tipo.
+- **Plano de bornes**: cada regleta (bornes con la misma designación, p. ej. X1) con sus bornes en orden, el número de hilo y a qué va conectado cada uno, también al otro lado de una flecha de potencial.
+- **Lista de conductores**: cada hilo con su número y sus dos extremos (KM1:A1 → S2:14). Numera antes los hilos con **Editar › Numerar hilos**.
+
+Cada lista se guarda en CSV para Excel. **Archivo › Exportar PDF del proyecto…** junta la portada, todas las hojas (sin la rejilla) y los informes en un PDF A3 apaisado. En el PDF los acentos y la ñ salen sin tilde.
+
 ## Designaciones: KM1, F2, S1…
 <!-- palabras: designacion, nombre, iec 81346, km1, contacto auxiliar, bobina, mismo aparato -->
 Todo lo que tiene la **misma designación es un mismo aparato**. La bobina `KM1` mueve todos los contactos `KM1`, estén donde estén en la hoja. El relé térmico `F2` abre su contacto `F2` (95-96). Un pulsador doble son dos contactos `S1`.

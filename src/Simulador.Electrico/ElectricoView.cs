@@ -160,6 +160,14 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             SeparatorBefore = true,
             ToolTip = "Título, cliente, obra, autor, fecha y revisión: salen en la portada y en el cajetín de cada hoja",
         };
+        yield return new MenuCommand("Informes del proyecto…", () => ShowReports(0))
+        {
+            ToolTip = "Índice de hojas, lista de aparatos, lista de materiales, plano de bornes y lista de conductores, sacados del esquema (CSV)",
+        };
+        yield return new MenuCommand("Exportar PDF del proyecto…", () => ShowReports(0, pdf: true))
+        {
+            ToolTip = "Portada, todas las hojas y los informes en un PDF A3 apaisado para imprimir o mandar",
+        };
         yield return MenuCommand.Submenu("Ejemplos", Examples.All.Select(e => new MenuCommand(e.Item1, () =>
         {
             StopSim(); _path = null; _canvas.Load(e.Item2()); _dirty = false; UpdateTitle();
@@ -547,6 +555,14 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
         _canvas.InvalidateVisual();
         UpdateTitle();
         _host.SetStatus($"Numerados {n} potenciales. Tableros usará estos números en su lista de cableado.");
+    }
+
+    private void ShowReports(int table, bool pdf = false)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var w = new ReportsWindow(_catalog, _canvas.Schematic, table);
+        if (pdf) w.Opened += (_, _) => w.StartPdf();
+        _ = w.ShowDialog(owner);
     }
 
     private async Task EditProjectAsync()

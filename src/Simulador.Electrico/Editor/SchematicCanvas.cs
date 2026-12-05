@@ -25,8 +25,8 @@ internal sealed class SchematicCanvas : Control
     public const int SheetHeight = 70;
     /// <summary>Alto del cajetín, debajo de la zona de dibujo (en unidades de rejilla).</summary>
     public const int TitleBlockHeight = 6;
-    private const double BaseWidth = SheetWidth * G + 2 * Margin0;
-    private const double BaseHeight = (SheetHeight + TitleBlockHeight) * G + 2 * Margin0;
+    public const double BaseWidth = SheetWidth * G + 2 * Margin0;
+    public const double BaseHeight = (SheetHeight + TitleBlockHeight) * G + 2 * Margin0;
     private const double MinZoom = 0.25;
     private const double MaxZoom = 6;
     private const double WheelStep = 1.15;
@@ -115,6 +115,25 @@ internal sealed class SchematicCanvas : Control
     public event Action? SelectionChanged;
     public event Action? Modified;
     public event Action<string>? Hint;
+
+    /// <summary>Para imprimir: sin rejilla, sin selección y sin lo que sigue al ratón.</summary>
+    public bool PrintMode { get; private init; }
+
+    /// <summary>Dibuja una hoja del proyecto en una imagen PNG (para el PDF). <paramref name="scale"/> 1 = 100 %.</summary>
+    public static byte[] RenderPagePng(ElementCatalog catalog, Schematic s, Guid pageId, double scale)
+    {
+        var canvas = new SchematicCanvas(catalog) { PrintMode = true };
+        canvas.Schematic = s;
+        canvas.CurrentPage = pageId;
+        var size = new PixelSize((int)Math.Ceiling(BaseWidth * scale), (int)Math.Ceiling(BaseHeight * scale));
+        using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
+        using (var dc = bmp.CreateDrawingContext())
+        using (dc.PushTransform(Matrix.CreateScale(scale, scale)))
+            canvas.RenderSheet(dc);
+        using var ms = new MemoryStream();
+        bmp.Save(ms);
+        return ms.ToArray();
+    }
 
     public SchematicCanvas(ElementCatalog catalog)
     {
@@ -498,7 +517,7 @@ internal sealed class SchematicCanvas : Control
             SheetFrame.DrawCover(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
             return;
         }
-        DrawGrid(dc);
+        if (!PrintMode) DrawGrid(dc);
         SheetFrame.DrawFrame(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
 
         // Conductores (en simulación, en rojo los que tienen tensión).
@@ -536,7 +555,7 @@ internal sealed class SchematicCanvas : Control
                 var key = new TerminalRef(e.Id, term.Id).Key;
                 var n = connections.GetValueOrDefault(key);
                 if (n >= 2 || t.Behavior == Behavior.Junction) dc.DrawEllipse(Ink, null, p, 3, 3);
-                else if (n == 0 && Sim is null) dc.DrawEllipse(Paper, new Pen(Muted, 1), p, 2.5, 2.5);
+                else if (n == 0 && Sim is null && !PrintMode) dc.DrawEllipse(Paper, new Pen(Muted, 1), p, 2.5, 2.5);
             }
             if (e == Selected)
             {
@@ -544,7 +563,7 @@ internal sealed class SchematicCanvas : Control
                 dc.DrawRectangle(null, new Pen(Select, 1.2, new DashStyle([4, 3], 0)),
                     new Rect(ToPx(b.X0 - 0.3, b.Y0 - 0.3), ToPx(b.X1 + 0.3, b.Y1 + 0.3)));
             }
-            if (e.LockPosition && Sim is null)
+            if (e.LockPosition && Sim is null && !PrintMode)
             {
                 var b = Layout.WorldBounds(e, t);
                 LockUi.DrawBadge(dc, ToPx(b.X1 + 0.3, b.Y0 - 0.9), e, 10);
@@ -552,7 +571,7 @@ internal sealed class SchematicCanvas : Control
         }
 
         // Borne bajo el ratón y cable en curso.
-        if (Sim is null)
+        if (Sim is null && !PrintMode)
         {
             if (HitTerminal(_mouse) is { } h)
             {
