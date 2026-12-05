@@ -565,6 +565,7 @@ internal sealed class SchematicCanvas : Control
             return;
         }
         if (!PrintMode) DrawGrid(dc);
+        if (Page?.Drawing is { } drawing) DrawBackground(dc, drawing);
         if (!NoFrame) SheetFrame.DrawFrame(dc, Schematic, CurrentPage, ToPx(0, 0), ToPx(SheetWidth, SheetHeight), ToPx(SheetWidth, SheetHeight + TitleBlockHeight));
 
         // Conductores (en simulación, en rojo los que tienen tensión).
@@ -660,6 +661,41 @@ internal sealed class SchematicCanvas : Control
                 var r = new Rect(ToPx(Math.Min(a0.X, gx), Math.Min(a0.Y, gy)), ToPx(Math.Max(a0.X, gx), Math.Max(a0.Y, gy)));
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, 25, 118, 210)), new Pen(Select, 1, new DashStyle([4, 3], 0)), r);
             }
+        }
+    }
+
+    private static readonly IBrush DrawingBrush = new SolidColorBrush(Color.Parse("#7A8796"));
+    private static readonly Pen DrawingPen = new(DrawingBrush, 0.8);
+
+    /// <summary>Dibujo de fondo traído de un DXF, en gris y debajo del circuito.</summary>
+    private static void DrawBackground(DrawingContext dc, PageDrawing d)
+    {
+        foreach (var l in d.Lines) dc.DrawLine(DrawingPen, ToPx(l.X1, l.Y1), ToPx(l.X2, l.Y2));
+        foreach (var a in d.Arcs)
+        {
+            var c = ToPx(a.Cx, a.Cy);
+            var r = a.R * G;
+            if (r < 0.2) continue;
+            if (a.Sweep >= 359.9) { dc.DrawEllipse(null, DrawingPen, c, r, r); continue; }
+            var a0 = a.Start * Math.PI / 180;
+            var a1 = (a.Start + a.Sweep) * Math.PI / 180;
+            var geo = new StreamGeometry();
+            using (var g = geo.Open())
+            {
+                g.BeginFigure(new Point(c.X + r * Math.Cos(a0), c.Y + r * Math.Sin(a0)), false);
+                g.ArcTo(new Point(c.X + r * Math.Cos(a1), c.Y + r * Math.Sin(a1)), new Size(r, r), 0, a.Sweep > 180, SweepDirection.Clockwise);
+                g.EndFigure(false);
+            }
+            dc.DrawGeometry(null, DrawingPen, geo);
+        }
+        foreach (var t in d.Texts)
+        {
+            var size = t.H * G * 1.35; // alto de mayúscula → tamaño de letra
+            if (size < 2) continue;
+            var ft = Text(t.Text, size, DrawingBrush);
+            var p = ToPx(t.X, t.Y);
+            using (dc.PushTransform(Matrix.CreateTranslation(0, -ft.Baseline) * Matrix.CreateRotation(t.Angle * Math.PI / 180) * Matrix.CreateTranslation(p.X, p.Y)))
+                dc.DrawText(ft, new Point(0, 0));
         }
     }
 

@@ -177,6 +177,10 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             SeparatorBefore = true,
             ToolTip = "Añade aparatos reales de fabricante (contactores, guardamotores, motores…) desde un CSV",
         };
+        yield return new MenuCommand("Importar DXF en una hoja nueva…", () => _ = ImportDxfAsync())
+        {
+            ToolTip = "Trae un dibujo de AutoCAD u otro CAD (.dxf): plano de planta, disposición, logotipo o un esquema viejo para redibujarlo encima. Se ve en gris y sale en el PDF, pero no es circuito.",
+        };
         yield return new MenuCommand("Importar símbolos QElectroTech…", () => _ = ImportQetAsync())
         {
             ToolTip = "Añade símbolos .elmt de QElectroTech (la librería libre con miles de aparatos de Schneider, Siemens, ABB, Legrand…). " +
@@ -196,6 +200,11 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             Menu = MenuNames.Edit,
             IsEnabled = () => _canvas.SelectionItems.Count > 0,
             ToolTip = "Guarda lo seleccionado (Ctrl + arrastrar para coger varios) con sus conductores para ponerlo en otras hojas o proyectos",
+        };
+        yield return new MenuCommand("Quitar el dibujo DXF de la hoja", RemoveDxf)
+        {
+            Menu = MenuNames.Edit,
+            IsEnabled = () => _canvas.Page?.Drawing is not null,
         };
         yield return MenuCommand.Submenu("Numerar hilos", new[]
         {
@@ -720,6 +729,58 @@ internal sealed class ElectricoView : DockPanel, IMenuSource
             }
         }
         catch (IOException) { }
+    }
+
+    private async Task ImportDxfAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return;
+        var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Importar dibujo DXF",
+            FileTypeFilter = [new FilePickerFileType("Dibujo DXF") { Patterns = ["*.dxf"] }, FilePickerFileTypes.All],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        if (path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
+        {
+            _host.SetStatus("Los .dwg no se pueden leer: guárdalo como DXF desde tu programa de CAD (Guardar como › DXF).");
+            return;
+        }
+        _host.SetStatus($"Leyendo {Path.GetFileName(path)}…");
+        DxfDrawing dxf;
+        try { dxf = await Task.Run(() => DxfImport.Parse(DxfImport.ReadFile(path))); }
+        catch (Exception ex)
+        {
+            _host.SetStatus($"No se pudo leer el DXF: {ex.Message}");
+            return;
+        }
+        if (dxf.Count == 0)
+        {
+            _host.SetStatus("El DXF no tiene nada que se pueda dibujar (¿es binario o solo trae sombreados o imágenes?).");
+            return;
+        }
+        var s = _canvas.Schematic;
+        var name = Path.GetFileNameWithoutExtension(path);
+        var page = new SchematicPage { Name = name, Description = $"Dibujo DXF: {Path.GetFileName(path)}" };
+        page.Drawing = dxf.FitTo(1, 1, SchematicCanvas.SheetWidth - 2, SchematicCanvas.SheetHeight - 2, Path.GetFileName(path));
+        var at = s.Pages.FindIndex(p => p.Id == _canvas.CurrentPage);
+        s.Pages.Insert(at < 0 ? s.Pages.Count : at + 1, page);
+        _canvas.PagesEdited();
+        _canvas.ShowPage(page.Id);
+        _dirty = true;
+        UpdateTitle();
+        var skipped = dxf.Skipped.Count == 0 ? "" : " Sin leer: " + string.Join(", ", dxf.Skipped.Select(k => $"{k.Value} {k.Key}"));
+        _host.SetStatus($"Hoja «{name}» con el DXF: {dxf.Lines.Count} líneas, {dxf.Arcs.Count} arcos y círculos, {dxf.Texts.Count} textos" +
+                        $"{(dxf.Units.Length > 0 ? $" (dibujado en {dxf.Units})" : "")}, ajustado a la hoja.{(dxf.Truncated ? $" Solo los primeros {DxfImport.MaxItems}." : "")}{skipped}");
+    }
+
+    private void RemoveDxf()
+    {
+        if (_canvas.Page is not { Drawing: not null } page) return;
+        page.Drawing = null;
+        _dirty = true;
+        _canvas.InvalidateVisual();
+        UpdateTitle();
+        _host.SetStatus($"Quitado el dibujo DXF de la hoja «{page.Name}».");
     }
 
     private async Task ImportQetAsync()

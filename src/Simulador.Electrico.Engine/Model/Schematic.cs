@@ -140,6 +140,9 @@ public sealed class SchematicPage
     public string Name { get; set; } = "Esquema";
     /// <summary>Descripción que sale en el cajetín de la hoja.</summary>
     public string Description { get; set; } = "";
+    /// <summary>Dibujo de fondo traído de un DXF (null = ninguno). Se ve y se imprime, pero no es circuito.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PageDrawing? Drawing { get; set; }
 }
 
 /// <summary>Datos del proyecto que se copian en la portada y en el cajetín de todas las hojas.</summary>
