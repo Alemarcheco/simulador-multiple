@@ -8,6 +8,7 @@ public static class Examples
         ("Arranque directo con autorretención", DirectOnLine),
         ("Inversión de giro con enclavamiento", Reversing),
         ("Arranque estrella-triángulo", StarDelta),
+        ("Estrella-triángulo en varias hojas (portada, potencia y mando)", StarDeltaProject),
         ("Luz conmutada desde tres puntos", ThreeWayLighting),
         ("Telerruptor y minutero de escalera", ImpulseAndStairTimer),
         ("Bomba con flotador y selector Manual-0-Automático", FloatPump),
@@ -262,6 +263,53 @@ public static class Examples
         b.Chain(ktNa, k2i, c3);
         b.Wire(c1, "A2", kt, "A2").Wire(c1, "A2", c2, "A2").Wire(c1, "A2", c3, "A2").Wire(c1, "A2", xn, "1");
         return b.Schematic;
+    }
+
+    /// <summary>
+    /// El estrella-triángulo como proyecto de varias hojas: portada, potencia y mando. La alimentación del mando
+    /// (L1 y N) pasa de una hoja a otra con flechas de potencial, y bajo cada bobina salen sus contactos.
+    /// </summary>
+    public static Schematic StarDeltaProject()
+    {
+        var s = StarDelta().EnsurePages();
+        s.Name = "Arranque estrella-triángulo";
+        s.Description = "Proyecto de ejemplo en varias hojas. Doble clic en una flecha L1 o N para saltar a la otra hoja; " +
+                        "bajo cada bobina se ve en qué hoja y columna están sus contactos.";
+        s.Project.Client = "Ejemplo";
+        s.Project.Revision = "A";
+        var power = s.Pages[0];
+        power.Name = "Potencia";
+        power.Description = "Circuito de potencia del motor M1";
+        var control = new SchematicPage { Name = "Mando", Description = "Circuito de mando estrella-triángulo" };
+        s.Pages.Add(control);
+        s.EnsureCover();
+
+        var red = s.Elements.Single(e => e.Tag == "XS1");
+        var fuse = s.Elements.Single(e => e.Tag == "F3");
+        var xn = s.Elements.Single(e => e.Tag == "XN");
+        foreach (var e in s.Elements.Where(e => e.X >= 24).ToList())
+        {
+            e.PageId = control.Id;
+            e.X -= 18;
+        }
+        // Lo que va de la red al mando pasa de hoja con flechas de potencial.
+        s.Wires.RemoveAll(w => w.A.Element == red.Id && (w.B.Element == fuse.Id || w.B.Element == xn.Id));
+        PlacedElement Link(string name, Guid page, int x, int y, int rotation)
+        {
+            var e = new PlacedElement { Type = "flecha_potencial", Tag = name, X = x, Y = y, Rotation = rotation, PageId = page };
+            s.Elements.Add(e);
+            return e;
+        }
+        var l1Out = Link("L1", power.Id, 14, 3, 0);
+        var nOut = Link("N", power.Id, 14, 1, 0);
+        var l1In = Link("L1", control.Id, 4, 5, 2);
+        var nIn = Link("N", control.Id, 4, 3, 2);
+        void W(PlacedElement a, string ta, PlacedElement b, string tb) => s.Wires.Add(new Wire { A = new TerminalRef(a.Id, ta), B = new TerminalRef(b.Id, tb) });
+        W(red, "L1", l1Out, "1");
+        W(red, "N", nOut, "1");
+        W(l1In, "1", fuse, "1");
+        W(nIn, "1", xn, "1");
+        return s;
     }
 
     public static Schematic ThreeWayLighting()

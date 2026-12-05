@@ -293,6 +293,14 @@ internal static class SymbolPainter
             case Behavior.Junction:
                 dc.DrawEllipse(Ink, null, P(0, 0), 3.5, 3.5);
                 break;
+            case Behavior.PageLink:
+            {
+                // Conductor que sigue en otra hoja: trazo y punta de flecha doble.
+                L(dc, 0, 0, 1.2, 0);
+                L(dc, 1.2, -0.55, 1.75, 0); L(dc, 1.75, 0, 1.2, 0.55);
+                L(dc, 1.75, -0.55, 2.3, 0); L(dc, 2.3, 0, 1.75, 0.55);
+                break;
+            }
             case Behavior.Motor1:
             {
                 const double cx = 1, cy = 3.2;

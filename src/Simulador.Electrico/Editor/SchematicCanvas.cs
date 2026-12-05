@@ -126,6 +126,7 @@ internal sealed class SchematicCanvas : Control
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         ClipToBounds = true;
+        DoubleTapped += HandleDoubleTapped;
     }
 
     public string? Placing
@@ -513,6 +514,9 @@ internal sealed class SchematicCanvas : Control
             var pen = w == SelectedWire ? new Pen(Select, 2.4) : WirePen(w, live);
             for (var i = 0; i + 1 < pts.Count; i++) dc.DrawLine(pen, ToPx(pts[i]), ToPx(pts[i + 1]));
         }
+        // Números de hilo, en el tramo más largo de cada conductor.
+        foreach (var w in pageWires)
+            if (!string.IsNullOrEmpty(w.Number) && routes.TryGetValue(w.Id, out var pts)) DrawWireNumber(dc, w.Number, pts);
         if (Sim is not null && ShowCurrent)
             foreach (var w in pageWires)
                 if (routes.TryGetValue(w.Id, out var pts)) DrawCurrentDots(dc, w, pts);
@@ -570,6 +574,72 @@ internal sealed class SchematicCanvas : Control
                     SymbolPainter.Draw(dc, new PlacedElement { Type = _placing }, pt, null);
             }
         }
+    }
+
+    private static readonly IBrush WireNumberBrush = new SolidColorBrush(Color.Parse("#7B1FA2"));
+
+    private static void DrawWireNumber(DrawingContext dc, string number, IReadOnlyList<Layout.GridPoint> pts)
+    {
+        var best = -1;
+        double bestLen = 0;
+        for (var i = 0; i + 1 < pts.Count; i++)
+        {
+            var len = Math.Abs(pts[i + 1].X - pts[i].X) + Math.Abs(pts[i + 1].Y - pts[i].Y);
+            if (len > bestLen) { bestLen = len; best = i; }
+        }
+        if (best < 0 || bestLen < 1.5) return;
+        var a = ToPx(pts[best]);
+        var b = ToPx(pts[best + 1]);
+        var mid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+        var t = Text(number, 8.5, WireNumberBrush);
+        // Vertical: el número a la derecha del hilo; horizontal: encima.
+        var at = Math.Abs(a.X - b.X) < 0.5 ? new Point(mid.X + 2, mid.Y - t.Height / 2) : new Point(mid.X - t.Width / 2, mid.Y - t.Height - 1);
+        dc.FillRectangle(Paper, new Rect(at, new Size(t.Width, t.Height)));
+        dc.DrawText(t, at);
+    }
+
+    private static readonly IBrush XRef = new SolidColorBrush(Color.Parse("#1565C0"));
+
+    private IEnumerable<(string, IBrush)> CrossReferenceLines(PlacedElement e, ElementType t)
+    {
+        if (string.IsNullOrWhiteSpace(e.Tag)) yield break;
+        if (t.IsCoil)
+        {
+            foreach (var (_, kind, where) in CrossReferences.ContactsOf(Schematic, _catalog, e).Take(8))
+                yield return ($"{kind} {where}", XRef);
+        }
+        else if (t.IsFollowerContact && CrossReferences.CoilOf(Schematic, _catalog, e) is { } coil)
+            yield return ($"bobina {CrossReferences.Location(Schematic, coil)}", XRef);
+        else if (t.Behavior == Behavior.PageLink)
+        {
+            var targets = CrossReferences.LinkTargets(Schematic, _catalog, e);
+            yield return (targets.Count == 0 ? "sin continuación" : "→ " + string.Join(" ", targets.Take(4).Select(x => CrossReferences.Location(Schematic, x))),
+                targets.Count == 0 ? Fault : XRef);
+        }
+    }
+
+    /// <summary>
+    /// Doble clic: en una flecha de potencial salta a la siguiente con el mismo nombre; en un contacto, a su bobina;
+    /// en una bobina, al primer contacto que esté en otra hoja.
+    /// </summary>
+    private void HandleDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Sim is not null || IsCover) return;
+        var p = e.GetPosition(this);
+        if (HitElement(new Point(p.X / _zoom, p.Y / _zoom)) is not { } el || !_catalog.TryGet(el.Type, out var t)) return;
+        PlacedElement? target = null;
+        if (t.Behavior == Behavior.PageLink)
+        {
+            var all = CrossReferences.LinkTargets(Schematic, _catalog, el);
+            target = all.FirstOrDefault();
+        }
+        else if (t.IsFollowerContact) target = CrossReferences.CoilOf(Schematic, _catalog, el);
+        else if (t.IsCoil) target = CrossReferences.ContactsOf(Schematic, _catalog, el).Select(c => c.Contact).FirstOrDefault(c => c.PageId != el.PageId);
+        if (target is null) return;
+        _drag = null;
+        Reveal(target);
+        Hint?.Invoke($"{target.Tag} en {CrossReferences.Location(Schematic, target)}");
+        e.Handled = true;
     }
 
     private void DrawGrid(DrawingContext dc)
@@ -649,6 +719,8 @@ internal sealed class SchematicCanvas : Control
                 _ => "DISPARADO",
             }, Fault));
         }
+        // Referencias cruzadas: contactos de cada bobina, bobina de cada contacto y destino de cada flecha.
+        if (st is null) lines.AddRange(CrossReferenceLines(e, t));
         var ly = y + 1.0;
         foreach (var (text, brush) in lines)
         {

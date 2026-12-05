@@ -107,6 +107,8 @@ public sealed class Wire
     public Guid Id { get; set; } = Guid.NewGuid();
     public TerminalRef A { get; set; } = new();
     public TerminalRef B { get; set; } = new();
+    /// <summary>Número de hilo (lo pone Editar › Numerar hilos). Todos los conductores de un potencial llevan el mismo.</summary>
+    public string? Number { get; set; }
 }
 
 public sealed class TerminalRef

@@ -47,6 +47,7 @@ public static class Layout
             Behavior.Motor3 => new(-1, 0, 5, 5),
             Behavior.Motor6 => new(-1, 0, 5, 6),
             Behavior.Junction => new(-0.5, -0.5, 0.5, 0.5),
+            Behavior.PageLink => new(-0.5, -0.7, 2.6, 0.7),
             Behavior.TwoWay or Behavior.Intermediate or Behavior.Selector3 => new(minX - 1, minY, maxX + 1, maxY),
             Behavior.Breaker or Behavior.MotorBreaker or Behavior.Rcd => new(minX - 1.2, minY, maxX + 1.8, maxY),
             _ => new(minX - 1.2, minY, maxX + 1.2, maxY),

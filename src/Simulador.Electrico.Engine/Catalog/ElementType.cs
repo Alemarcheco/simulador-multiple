@@ -17,6 +17,8 @@ public enum Behavior
     Lamp, Pilot, Bell, Heater, Solenoid, Motor3, Motor6, Motor1,
     // Instrumentos y conexión
     Voltmeter, Ammeter, Junction,
+    // Flecha de potencial: continúa el conductor en otra hoja (se unen todas las que tienen el mismo nombre)
+    PageLink,
     // Transformación, variación de velocidad y automatización
     Transformer1, Transformer3, Vfd, Plc,
     // Señal analógica de 0-10 V (consigna o sensor)

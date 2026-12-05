@@ -296,5 +296,8 @@ public sealed class ElementCatalog
             "Se intercala en el conductor y muestra la corriente eficaz.");
         yield return new("borne", "Borne / punto de conexión", CatInstruments, Behavior.Junction, "X", [new("1", 0, 0, "")], [],
             "Punto de unión para repartir conductores (regleta X1).");
+        yield return new("flecha_potencial", "Flecha de potencial (sigue en otra hoja)", CatInstruments, Behavior.PageLink, "L", [new("1", 0, 0, "")], [],
+            "Continúa un conductor en otra hoja del proyecto. Todas las flechas con el mismo nombre (L1, N, 24V, X1:5…) están unidas, " +
+            "aunque estén en hojas distintas. Al lado sale dónde sigue (/3.4 = hoja 3, columna 4); doble clic para saltar allí.");
     }
 }

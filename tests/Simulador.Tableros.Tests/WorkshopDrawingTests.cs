@@ -67,3 +67,30 @@ public class WorkshopDrawingTests
         Assert.Equal(doc.DuctsOf(false).Count(), texts.Count(t => t.StartsWith("Canaleta ")));
     }
 }
+
+public class PageLinkImportTests
+{
+    [Fact]
+    public void LasFlechasDePotencialNoSonAparatosYUnenLosHilos()
+    {
+        var multi = SchematicImport.Analyze(Simulador.Electrico.Engine.Model.Examples.StarDeltaProject());
+        var single = SchematicImport.Analyze(Simulador.Electrico.Engine.Model.Examples.StarDelta());
+        Assert.DoesNotContain(multi.Devices, d => d.Tag is "L1" or "N");
+        Assert.Equal(single.Devices.Count, multi.Devices.Count);
+        Assert.Equal(single.Nets.Count, multi.Nets.Count);
+    }
+}
+
+public class SchematicWireNumberTests
+{
+    [Fact]
+    public void ElTableroUsaLosNumerosDeHiloDelEsquema()
+    {
+        var s = Simulador.Electrico.Engine.Model.Examples.StarDelta();
+        Simulador.Electrico.Engine.Model.WireNumbering.Apply(s, Simulador.Electrico.Engine.Catalog.ElementCatalog.Default,
+            Simulador.Electrico.Engine.Model.WireNumberingMode.PageColumn);
+        var a = SchematicImport.Analyze(s);
+        var expected = s.Wires.Select(w => w.Number).ToHashSet();
+        Assert.All(a.Nets, n => Assert.Contains(n.Number, expected));
+    }
+}
