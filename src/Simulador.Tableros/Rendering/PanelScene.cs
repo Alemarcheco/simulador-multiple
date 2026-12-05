@@ -40,7 +40,8 @@ public sealed class PanelScene
     /// collarín de un piloto, maneta de un magnetotérmico…), para las vistas previas de la librería. Mismos ejes que el
     /// tablero: X ancho, el frente mirando hacia −Y, Z arriba; en metros, con el aparato desde el origen.
     /// </summary>
-    public static PanelScene Device(PanelDevice device)
+    /// <param name="mountingSurface">Dibuja detrás un trozo de placa, para ver qué cara del aparato queda contra ella.</param>
+    public static PanelScene Device(PanelDevice device, bool mountingSurface = false)
     {
         var s = new PanelScene();
         // Una copia en (0, 0) para no tocar el aparato de nadie.
@@ -48,7 +49,14 @@ public sealed class PanelScene
         (d.X, d.Y) = (0, 0);
         var h = d.Height / 1000;
         if (d.Location == DeviceLocation.Plate || d.Location == DeviceLocation.Field)
+        {
             s.PlateDevice(d, (x, y, depth) => new Vector3((float)(x / 1000), (float)-depth, (float)(h - y / 1000)));
+            if (mountingSurface)
+            {
+                var m = (float)Math.Max(0.01, Math.Max(d.Width, d.Height) / 4000);
+                s.Box(new Vector3(-m, 0.0005f, -m), new Vector3((float)(d.Width / 1000) + m, 0.0035f, (float)h + m), 0xFFB8BEC6);
+            }
+        }
         else
             // Puerta y caras de la envolvente: la cara exterior de la chapa en Y = −20 mm, como la puerta cerrada.
             s.DoorDevice(new Basis(Vector3.Zero, Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ), d, h);
@@ -384,8 +392,7 @@ public sealed class PanelScene
         // Modelo 3D de la librería de fabricante (paquete .edz), ajustado a la medida del aparato.
         if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
         {
-            var (mesh, sx) = MeshFor(d, item, fullMesh);
-            double sz = d.Height / Math.Max(1e-6, item.Height);
+            var (mesh, sx, sz) = Oriented(d, item, fullMesh);
             Vector3 M(Vector3 v) => P(d.X + v.X * sx, d.Y + d.Height - v.Z * sz, rail + v.Y / 1000);
             foreach (var (a, b, c, color) in mesh.Triangles) Triangles.Add(new Triangle(M(a), M(b), M(c), color));
             Labels.Add((P(d.X + d.Width / 2, d.Y + d.Height / 2, rail + mesh.Max.Y / 1000 + 0.015), d.Tag));
@@ -532,10 +539,29 @@ public sealed class PanelScene
     internal static (DeviceMesh Mesh, double ScaleX, double ScaleZ)? WallMesh(PanelDevice d)
     {
         if (ManufacturerCatalog.Find(d.Reference) is { Mesh: { } fullMesh } item)
+            return Oriented(d, item, fullMesh);
+        if (GenericWallMesh(d) is not { } m) return null;
+        return (m, d.Width / Math.Max(1e-6, m.Max.X), d.Height / Math.Max(1e-6, m.Max.Z));
+    }
+
+    /// <summary>
+    /// Modelo de fabricante con el giro que le puso el usuario y su escala a lo ancho y a lo alto. Sin giro, como
+    /// siempre (con el trozo que toca si es un módulo de un equipo de varios).
+    /// </summary>
+    internal static (DeviceMesh Mesh, double ScaleX, double ScaleZ) Oriented(PanelDevice d, CatalogItem item, DeviceMesh fullMesh)
+    {
+        if (!d.IsRotated)
         {
             var (mesh, sx) = MeshFor(d, item, fullMesh);
             return (mesh, sx, d.Height / Math.Max(1e-6, item.Height));
         }
+        var r = DeviceOrientation.Rotate(fullMesh, d.RotX, d.RotY, d.RotZ);
+        return (r, d.Width / Math.Max(1e-6, r.Size.X), d.Height / Math.Max(1e-6, r.Size.Z));
+    }
+
+    /// <summary>Malla hecha a medida de un accesorio genérico de envolvente (ventilador, rejilla, prensaestopas); null en lo demás.</summary>
+    private static DeviceMesh? GenericWallMesh(PanelDevice d)
+    {
         if (!DeviceLibrary.IsEnclosureAccessory(d.Kind)) return null;
         var key = $"{d.Kind}|{d.Width:0.#}|{d.Height:0.#}|{d.Depth:0.#}";
         lock (GenericMeshes)
@@ -552,7 +578,7 @@ public sealed class PanelScene
                 };
                 GenericMeshes[key] = m;
             }
-            return (m, d.Width / Math.Max(1e-6, m.Max.X), d.Height / Math.Max(1e-6, m.Max.Z));
+            return m;
         }
     }
 

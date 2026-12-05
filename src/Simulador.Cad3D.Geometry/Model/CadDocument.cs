@@ -27,6 +27,8 @@ public sealed class CadDocument
     public int FormatVersion { get; set; } = 1;
     public string Name { get; set; } = "Sin título";
     public List<Part> Parts { get; set; } = new();
+    /// <summary>Plano de trabajo de fondo (medida y rejilla). Los archivos antiguos toman el de serie.</summary>
+    public Workplane Workplane { get; set; } = new();
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {

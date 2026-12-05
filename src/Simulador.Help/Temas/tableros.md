@@ -113,6 +113,16 @@ Lo bloqueado lleva un candado en la esquina: **rojo** = todo bloqueado, **azul c
 <!-- palabras: 3d, girar, puerta abierta, envolvente, ver, maqueta -->
 El tablero en 3D: envolvente, placa, carriles, canaletas, aparatos, mandos de la puerta, prensaestopas, ventiladores y rejillas, y los hilos. Arrastra para girar, botón derecho para desplazar y rueda para acercar. Con el deslizador abres o cierras la puerta; las casillas ocultan la puerta, la envolvente o los hilos para ver mejor el interior.
 
+## Girar el modelo 3D de un aparato
+<!-- contexto: Giro del modelo 3D -->
+<!-- palabras: girar, rotar, orientacion, cara, tumbado, de lado, al reves, modelo 3d, edz, step, placa, atras -->
+Algunos modelos 3D de fabricante (paquetes .edz, STEP, escaneos) vienen con otra cara contra la placa: el frente mirando arriba, de lado o al revés. Selecciona el aparato y, en sus propiedades, **Giro del modelo 3D**:
+- **¿Qué cara va contra la placa?**: la de atrás (como viene), la de abajo, la de arriba, la de delante, la izquierda o la derecha.
+- `↺ −90°` y `↻ +90°` giran en cada eje: **X** (a lo ancho, lo vuelca hacia delante o atrás), **Y** (hacia fuera de la placa, lo gira como una rueda) y **Z** (vertical, lo pone de lado).
+- **Ángulo libre**: cualquier ángulo en grados (45, 12,5…).
+
+La vista previa enseña el aparato con un trozo de placa gris detrás. Al girar, ancho, alto y fondo pasan a ser los del modelo girado, y la placa, la puerta y la Vista 3D lo dibujan así. `Como viene` quita el giro y vuelve a las medidas de la ficha. `Recordar este giro` (o `Igual en los otros N`, si hay más aparatos de la misma referencia en el tablero) pone el giro a todos los iguales y lo recuerda: los que pongas después de esa referencia, en este o en otros tableros, saldrán ya girados. El giro se guarda en el archivo del tablero. Solo se pueden girar los aparatos con modelo 3D de librería; los genéricos ya salen bien colocados.
+
 ## Cableado y bornes
 <!-- contexto: Cableado -->
 <!-- palabras: cableado, hilos, de-a, lista de cableado, numero de hilo, seccion, calibre, awg, kcmil, mm2, puntera, terminal, ojal, horquilla, color, longitud, regleta, borne, cable de campo, manguera, reserva de cable, lazo, coca -->

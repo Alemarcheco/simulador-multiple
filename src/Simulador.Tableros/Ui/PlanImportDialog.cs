@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Simulador.Tableros.Import;
 using Simulador.Tableros.Model;
+using Simulador.Ui;
 
 namespace Simulador.Tableros.Ui;
 
@@ -33,7 +34,7 @@ internal sealed class PlanImportDialog : Window
     private readonly Enclosure _now;
     private bool _ready;
 
-    private static NumericUpDown Size(double v) => new() { Value = (decimal)v, Minimum = 150, Maximum = 3200, Increment = 50, FormatString = "0", Width = 110 };
+    private static NumericUpDown Size(double v) => new CampoNumerico { Value = (decimal)v, Minimum = 150, Maximum = 3200, Increment = 50, FormatString = "0", Width = 110 };
 
     public PlanImportDialog(PlanImportResult read, PanelDocument current)
     {

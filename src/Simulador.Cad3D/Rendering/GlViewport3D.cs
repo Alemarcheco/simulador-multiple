@@ -39,7 +39,7 @@ public sealed unsafe class GlViewport3D : OpenGlControlBase
     public GlViewport3D(OrbitCamera camera)
     {
         _camera = camera;
-        _lines = BuildGridAndAxes();
+        _lines = BuildGridAndAxes(GridSpec.Default);
         IsHitTestVisible = false;
     }
 
@@ -78,7 +78,16 @@ public sealed unsafe class GlViewport3D : OpenGlControlBase
         RequestNextFrameRendering();
     }
 
-    private static float[] BuildGridAndAxes()
+    private bool _linesDirty;
+
+    public void SetGrid(GridSpec grid)
+    {
+        var lines = BuildGridAndAxes(grid);
+        lock (_lock) { _lines = lines; _linesDirty = true; }
+        RequestNextFrameRendering();
+    }
+
+    private static float[] BuildGridAndAxes(GridSpec grid)
     {
         var v = new List<float>();
         void L(Vec3 a, Vec3 b, float r, float g, float bl, float al)
@@ -90,16 +99,18 @@ public sealed unsafe class GlViewport3D : OpenGlControlBase
                 v.Add(r); v.Add(g); v.Add(bl); v.Add(al);
             }
         }
-        const int half = 100, step = 10;
-        for (int i = -half; i <= half; i += step)
-        {
-            float al = i % 50 == 0 ? 0.55f : 0.3f;
-            L(new Vec3(i, -half, 0), new Vec3(i, half, 0), 1, 1, 1, al);
-            L(new Vec3(-half, i, 0), new Vec3(half, i, 0), 1, 1, 1, al);
-        }
-        L(Vec3.Zero, new Vec3(30, 0, 0.01), 0.85f, 0.3f, 0.3f, 1);
-        L(Vec3.Zero, new Vec3(0, 30, 0.01), 0.3f, 0.8f, 0.3f, 1);
-        L(Vec3.Zero, new Vec3(0, 0, 30), 0.25f, 0.55f, 1, 1);
+        foreach (var (a, b, major) in Viewport3D.GridLines(grid))
+            L(a, b, 1, 1, 1, major ? 0.55f : 0.3f);
+        // Borde del plano, en ámbar, para ver bien dónde acaba el tablero.
+        double hx = grid.HalfX, hy = grid.HalfY;
+        L(new Vec3(-hx, -hy, 0.02), new Vec3(hx, -hy, 0.02), 0.95f, 0.76f, 0.31f, 1);
+        L(new Vec3(hx, -hy, 0.02), new Vec3(hx, hy, 0.02), 0.95f, 0.76f, 0.31f, 1);
+        L(new Vec3(hx, hy, 0.02), new Vec3(-hx, hy, 0.02), 0.95f, 0.76f, 0.31f, 1);
+        L(new Vec3(-hx, hy, 0.02), new Vec3(-hx, -hy, 0.02), 0.95f, 0.76f, 0.31f, 1);
+        double ax = grid.AxisLength;
+        L(Vec3.Zero, new Vec3(ax, 0, 0.01), 0.85f, 0.3f, 0.3f, 1);
+        L(Vec3.Zero, new Vec3(0, ax, 0.01), 0.3f, 0.8f, 0.3f, 1);
+        L(Vec3.Zero, new Vec3(0, 0, ax), 0.25f, 0.55f, 1, 1);
         return v.ToArray();
     }
 
@@ -205,6 +216,12 @@ void main()
         if (GlReady != true) return;
         lock (_lock)
         {
+            if (_linesDirty)
+            {
+                Upload(gl, _vboLines, _lines);
+                _linesCount = _lines.Length / Stride;
+                _linesDirty = false;
+            }
             if (_dirty)
             {
                 Upload(gl, _vboSolid, _solid);

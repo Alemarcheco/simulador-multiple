@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Simulador.Core.Editing;
 using Simulador.Tableros.Model;
 using Simulador.Ui;
+using Simulador.Tableros.Rendering;
 
 namespace Simulador.Tableros.Ui;
 
@@ -13,6 +14,10 @@ internal sealed class PropertiesPanel : ScrollViewer
 {
     private readonly StackPanel _stack = new() { Spacing = 6, Margin = new Thickness(10) };
     private bool _loading;
+    private PanelDocument? _doc;
+    private object? _item;
+    private const int RotPreviewW = 230, RotPreviewH = 170;
+    private readonly ModelPreview _rotPreview = new(RotPreviewW, RotPreviewH);
 
     /// <summary>Algo ha cambiado. El texto describe el cambio (para deshacer).</summary>
     public event Action<string>? Changed;
@@ -40,6 +45,8 @@ internal sealed class PropertiesPanel : ScrollViewer
     public void Show(PanelDocument doc, object? item)
     {
         _loading = true;
+        _doc = doc;
+        _item = item;
         _stack.Children.Clear();
         switch (item)
         {
@@ -211,6 +218,7 @@ internal sealed class PropertiesPanel : ScrollViewer
             _stack.Children.Add(new TextBlock { Text = "Va fuera del tablero: se conecta por la regleta y su cable de campo.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7 });
             return;
         }
+        if (DeviceOrientation.CanRotate(d)) ShowRotation(d);
         Number("X (mm)", d.X, -2000, 4000, v => d.X = v, 1, locked: d.LockPosition);
         Number("Y (mm)", d.Y, -2000, 4000, v => d.Y = v, 1, locked: d.LockPosition);
         Number("Ancho (mm)", d.Width, 5, 2000, v => d.Width = v, 0.5, locked: d.LockSize);
@@ -231,6 +239,142 @@ internal sealed class PropertiesPanel : ScrollViewer
             _stack.Children.Add(new TextBlock { Text = string.Join("\n", d.Accessories), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         }
     }
+
+    /// <summary>Caras que el usuario puede poner contra la placa y el giro que lo consigue (X, Y, Z en grados).</summary>
+    private static readonly (string Name, double X, double Y, double Z)[] BackFaces =
+    [
+        ("La de atrás (como viene)", 0, 0, 0),
+        ("La de abajo", -90, 0, 0),
+        ("La de arriba", 90, 0, 0),
+        ("La de delante", 0, 0, 180),
+        ("La izquierda", 0, 0, 90),
+        ("La derecha", 0, 0, -90),
+    ];
+
+    /// <summary>
+    /// Giro del modelo 3D: qué cara va contra la placa, giros de 90° por eje, ángulo libre y vista previa con la placa
+    /// detrás. Al girar cambian ancho, alto y fondo a la medida del modelo girado.
+    /// </summary>
+    private void ShowRotation(PanelDevice d)
+    {
+        var header = new TextBlock { Text = "Giro del modelo 3D", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) };
+        _stack.Children.Add(header);
+        _stack.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+            Text = "Si el modelo del fabricante sale tumbado o de lado, gíralo hasta que la cara que va contra la placa quede detrás (la placa gris de la vista previa).",
+        });
+
+        var preview = new Image { Width = RotPreviewW, Height = RotPreviewH };
+        _stack.Children.Add(new Border { Child = preview, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center });
+        var key = $"{d.Reference}|{d.Location}|{d.RotX}|{d.RotY}|{d.RotZ}|{d.Width}|{d.Height}|{d.Depth}";
+        _ = _rotPreview.ShowAsync(preview, key, () => PanelScene.Device(d, mountingSurface: true));
+
+        void Apply(Action change, string what)
+        {
+            if (_loading) return;
+            change();
+            Changed?.Invoke(what);
+            if (_doc is not null) Show(_doc, _item); // medidas y vista previa al día
+        }
+
+        int face = Array.FindIndex(BackFaces, f => Same(f.X, d.RotX) && Same(f.Y, d.RotY) && Same(f.Z, d.RotZ));
+        var faces = BackFaces.Select(f => f.Name).ToList();
+        if (face < 0) { faces.Add("Otro giro (ángulos de abajo)"); face = faces.Count - 1; }
+        Label("¿Qué cara va contra la placa?");
+        var faceBox = new ComboBox { ItemsSource = faces, SelectedIndex = face, HorizontalAlignment = HorizontalAlignment.Stretch };
+        faceBox.SelectionChanged += (_, _) =>
+        {
+            var i = faceBox.SelectedIndex;
+            if (i < 0 || i >= BackFaces.Length) return;
+            var f = BackFaces[i];
+            Apply(() => DeviceOrientation.Set(d, f.X, f.Y, f.Z), "Girar modelo 3D");
+        };
+        _stack.Children.Add(faceBox);
+
+        Label("Girar 90° alrededor de cada eje");
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        var axes = new (char Axis, string Name, string Tip)[]
+        {
+            ('X', "X", "Eje X: a lo ancho. Vuelca el aparato hacia delante o hacia atrás."),
+            ('Y', "Y", "Eje Y: hacia fuera de la placa. Lo gira como una rueda, en el plano de la placa."),
+            ('Z', "Z", "Eje Z: vertical. Lo gira de lado (la cara izquierda o derecha pasa atrás)."),
+        };
+        for (var r = 0; r < axes.Length; r++)
+        {
+            var (axis, name, tip) = axes[r];
+            var lbl = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontWeight = FontWeight.SemiBold };
+            ToolTip.SetTip(lbl, tip);
+            Grid.SetRow(lbl, r);
+            grid.Children.Add(lbl);
+            foreach (var (col, deg, text) in new[] { (1, -90.0, "↺ −90°"), (2, 90.0, "↻ +90°") })
+            {
+                var b = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 4, 4) };
+                ToolTip.SetTip(b, tip);
+                b.Click += (_, _) => Apply(() => DeviceOrientation.Turn(d, axis, deg), $"Girar modelo 3D {deg:+0;-0}° en {axis}");
+                Grid.SetRow(b, r);
+                Grid.SetColumn(b, col);
+                grid.Children.Add(b);
+            }
+        }
+        _stack.Children.Add(grid);
+
+        Label("Ángulo libre (grados, cualquier valor)");
+        var free = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        var values = new[] { d.RotX, d.RotY, d.RotZ };
+        for (var i = 0; i < 3; i++)
+        {
+            var k = i;
+            var lbl = new TextBlock { Text = "XYZ"[i].ToString(), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), FontWeight = FontWeight.SemiBold };
+            Grid.SetRow(lbl, i);
+            free.Children.Add(lbl);
+            var n = new CampoNumerico
+            {
+                Value = (decimal)values[i], Minimum = -360, Maximum = 360, Increment = 5, FormatString = "0.#",
+                Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            ToolTip.SetTip(n, $"Giro alrededor de {"XYZ"[i]}, en grados (p. ej. 45 o 12,5). Las flechas suman o restan 5°.");
+            n.ValueChanged += (_, e) =>
+            {
+                if (_loading || e.NewValue is not { } v) return;
+                var a = new[] { d.RotX, d.RotY, d.RotZ };
+                a[k] = (double)v;
+                Apply(() => DeviceOrientation.Set(d, a[0], a[1], a[2]), "Girar modelo 3D");
+            };
+            Grid.SetRow(n, i);
+            Grid.SetColumn(n, 1);
+            free.Children.Add(n);
+        }
+        _stack.Children.Add(free);
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var reset = new Button { Content = "Como viene", Margin = new Thickness(0, 0, 4, 4), IsEnabled = d.IsRotated };
+        ToolTip.SetTip(reset, "Quita el giro: el modelo como lo trae el fabricante, con las medidas de su ficha");
+        reset.Click += (_, _) => Apply(() => DeviceOrientation.Set(d, 0, 0, 0), "Quitar giro del modelo 3D");
+        buttons.Children.Add(reset);
+        if (_doc is { } doc && !string.IsNullOrWhiteSpace(d.Reference))
+        {
+            var same = doc.Devices.Where(o => o != d && string.Equals(o.Reference, d.Reference, StringComparison.OrdinalIgnoreCase)).ToList();
+            var all = new Button { Content = same.Count > 0 ? $"Igual en los otros {same.Count}" : "Recordar este giro", Margin = new Thickness(0, 0, 4, 4) };
+            ToolTip.SetTip(all, (same.Count > 0 ? $"Pone este mismo giro a los otros {same.Count} aparatos {d.Reference} del tablero y " : "")
+                                + $"lo recuerda: los {d.Reference} que pongas a partir de ahora (en este y en otros tableros) saldrán ya girados así.");
+            all.Click += (_, _) => Apply(() =>
+            {
+                foreach (var o in same) DeviceOrientation.Set(o, d.RotX, d.RotY, d.RotZ);
+                DeviceOrientation.Remember(d);
+            }, same.Count > 0 ? $"Mismo giro en {same.Count + 1} aparatos {d.Reference}" : $"Giro recordado para {d.Reference}");
+            buttons.Children.Add(all);
+        }
+        _stack.Children.Add(buttons);
+        if (DeviceOrientation.Remembered(d.Reference) is { } rem)
+            _stack.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.7,
+                Text = $"Giro recordado para {d.Reference}: X {rem.X:0.#}°, Y {rem.Y:0.#}°, Z {rem.Z:0.#}°.",
+            });
+    }
+
+    private static bool Same(double a, double b) => Math.Abs(DeviceOrientation.Normalize(a) - DeviceOrientation.Normalize(b)) < 0.01;
 
     private void ShowRail(DinRail r)
     {
