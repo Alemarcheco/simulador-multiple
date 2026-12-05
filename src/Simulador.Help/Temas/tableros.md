@@ -37,10 +37,13 @@ Ten en cuenta:
 
 ## Placa de montaje
 <!-- contexto: Placa de montaje -->
-<!-- palabras: placa, mover, arrastrar, carril, din, canaleta, iman, colocar, aparato, zoom -->
+<!-- palabras: placa, mover, arrastrar, carril, din, canaleta, iman, colocar, aparato, zoom, seleccionar, varios, conjunto, grupo, rectangulo, regla, rejilla, cuadricula, grid, milimetros, centimetros, medidas -->
 - **Mover**: arrastra un aparato. Se centra solo en el carril más cercano y se pega a los aparatos de al lado. Con las flechas se mueve 1 mm (con `Mayús`, 10 mm).
 - **Añadir**: `🧩 Añadir aparato` (lo pone en el primer hueco libre), `➖ Carril DIN`, `▭ Canaleta H` y `▯ Canaleta V`.
 - **Borrar**: `🗑 Borrar` o `Supr`. **Deshacer**: `Ctrl+Z`.
+- **Seleccionar varios**: `Ctrl` o `Mayús` + clic añade o quita uno (con `Ctrl` + arrastrar sobre un aparato, en cambio, sacas una copia); `Ctrl` o `Mayús` + arrastrar en una zona vacía dibuja un rectángulo (con `⬚ Selección por área` activado basta arrastrar). Hacia la derecha elige lo que queda dentro entero; hacia la izquierda, también lo que toca. `Ctrl+A` selecciona todo y `Esc` nada. Con varios elegidos, arrastra uno para mover el conjunto, usa las flechas o pulsa `Supr` para borrarlos.
+- **Medidas**: `📏 Reglas` pone reglas arriba y a la izquierda, con el cero en la esquina de la placa (en la puerta, en su esquina); el desplegable de al lado las cambia entre `mm` y `cm`. Abajo a la derecha se ve dónde está el ratón, y al arrastrar, la posición y el tamaño de lo que mueves, en mm y en cm.
+- **Rejilla**: `▦ Rejilla` la muestra u oculta; elige el cuadro (1 mm, 5 mm, 1 cm, 2,5 cm, 5 cm o 10 cm). Cada 10 cuadros la línea es más marcada. Con `Imán a la rejilla` lo que arrastras cae en sus líneas (los aparatos de carril siguen centrados en el carril).
 - **Vista**: rueda para acercar; para desplazar, arrastra con el botón izquierdo sobre una zona vacía (o con el derecho o el central); `⤢ Ajustar` para encuadrar.
 - `〰 Hilos` dibuja el recorrido de cada conductor por las canaletas, con su color. Al seleccionar un aparato se resaltan sus hilos.
 - `⚙ Distribuir` vuelve a elegir la envolvente y a colocarlo todo.

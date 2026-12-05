@@ -14,7 +14,10 @@ namespace Simulador.Tableros.Ui;
 /// Vista frontal editable del tablero: la placa de montaje (carriles, canaletas, aparatos y recorrido de los hilos)
 /// o la puerta (mandos y pilotos, con la silueta de la placa detrás). Arrastrar mueve, con imán al carril y a los
 /// aparatos vecinos; rueda = zoom; arrastrar con el botón izquierdo en una zona vacía, o con el central o
-/// el derecho = desplazar la vista; flechas = mover 1 mm (Mayús, 10 mm).
+/// el derecho = desplazar la vista; flechas = mover 1 mm (Mayús, 10 mm); Ctrl + arrastrar = sacar una copia.
+/// Varios a la vez: Ctrl o Mayús + clic añade o quita, Ctrl o Mayús + arrastrar en vacío (o el modo «selección por
+/// área») dibuja un rectángulo, Ctrl+A selecciona todo; arrastrar uno del grupo mueve el grupo. Reglas en mm o cm y
+/// rejilla con imán opcional.
 /// </summary>
 internal sealed class PanelCanvas : Control
 {
@@ -29,11 +32,39 @@ internal sealed class PanelCanvas : Control
     private Point? _panFrom;
     private Point? _rightPress;
     private (object Item, double Dx, double Dy, double X0, double Y0)? _drag;
+    /// <summary>Posición inicial (mm) de cada elemento del grupo que se arrastra junto con el principal.</summary>
+    private List<(object Item, double X, double Y)> _groupStart = [];
     private bool _moved;
     // Ctrl + arrastrar: al empezar a mover se deja el original en su sitio y se arrastra una copia.
     private Point? _copyFrom;
+    // Ctrl + clic sin arrastrar: al soltar se añade o se quita de la selección.
+    private object? _toggleOnRelease;
+    /// <summary>Rectángulo de selección en curso (píxeles): desde dónde y hasta dónde, y si suma a lo ya elegido.</summary>
+    private (Point From, Point To, bool Add)? _band;
+    /// <summary>Elementos seleccionados (el último pulsado es <see cref="Selected"/>).</summary>
+    private readonly List<object> _selection = [];
+    private Point? _mouse;
 
+    /// <summary>Elemento principal de la selección (el que se ve en Propiedades).</summary>
     public object? Selected { get; private set; }
+    /// <summary>Todo lo seleccionado, incluido <see cref="Selected"/>.</summary>
+    public IReadOnlyList<object> SelectedItems => _selection;
+    public bool IsSelected(object o) => _selection.Contains(o);
+
+    // Reglas y rejilla (las comparten la placa y la puerta; las pone la vista).
+    /// <summary>Dibuja reglas arriba y a la izquierda.</summary>
+    public bool ShowRulers { get; set; } = true;
+    /// <summary>Las reglas y las medidas se escriben en centímetros (si no, en milímetros).</summary>
+    public bool UnitsCm { get; set; }
+    /// <summary>Dibuja la rejilla.</summary>
+    public bool ShowGrid { get; set; }
+    /// <summary>Al mover, lo que se arrastra se ajusta a la rejilla.</summary>
+    public bool SnapToGrid { get; set; } = true;
+    /// <summary>Paso de la rejilla en mm.</summary>
+    public double GridStep { get; set; } = 10;
+    /// <summary>Con el botón izquierdo en vacío se dibuja un rectángulo de selección (sin Ctrl ni Mayús).</summary>
+    public bool AreaSelectMode { get; set; }
+    private bool GridActive => ShowGrid && SnapToGrid && GridStep > 0 && _mode != Mode.Faces;
     public bool ShowWires { get; set; } = true;
     /// <summary>Cara que se dibuja y edita: false = delantera, true = trasera (armario de doble frente).</summary>
     public bool Rear { get; set; }
@@ -146,19 +177,60 @@ internal sealed class PanelCanvas : Control
 
     public void Load(PanelDocument doc, IReadOnlyList<WireRoute> routes, IEnumerable<string> problemTags)
     {
-        if (!ReferenceEquals(doc, _doc)) { _userZoom = false; Selected = null; }
+        if (!ReferenceEquals(doc, _doc)) { _userZoom = false; Selected = null; _selection.Clear(); }
         _doc = doc;
         _routes = routes;
         _problemTags = problemTags.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (Selected is PanelDevice d && !doc.Devices.Contains(d)) Selected = null;
+        _selection.RemoveAll(o => !Exists(o));
+        if (Selected is not null && !Exists(Selected)) Selected = _selection.LastOrDefault();
         InvalidateVisual();
     }
 
+    private bool Exists(object o) => o switch
+    {
+        PanelDevice d => _doc.Devices.Contains(d),
+        DinRail r => _doc.Rails.Contains(r),
+        Duct k => _doc.Ducts.Contains(k),
+        _ => false,
+    };
+
+    /// <summary>Selecciona solo <paramref name="item"/> (o nada).</summary>
     public void Select(object? item, bool notify = true)
     {
         Selected = item;
+        _selection.Clear();
+        if (item is not null) _selection.Add(item);
         if (notify) SelectionChanged?.Invoke();
         InvalidateVisual();
+    }
+
+    /// <summary>Selecciona varios a la vez; el último queda como principal.</summary>
+    public void SelectMany(IEnumerable<object> items, bool notify = true)
+    {
+        _selection.Clear();
+        foreach (var o in items) if (!_selection.Contains(o)) _selection.Add(o);
+        Selected = _selection.LastOrDefault();
+        if (notify) SelectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    /// <summary>Añade o quita un elemento de la selección (Ctrl o Mayús + clic).</summary>
+    private void Toggle(object item)
+    {
+        if (!_selection.Remove(item)) _selection.Add(item);
+        Selected = _selection.Contains(item) ? item : _selection.LastOrDefault();
+        SelectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    /// <summary>Todo lo que se ve en esta vista y cara (Ctrl+A).</summary>
+    public void SelectAll() => SelectMany(AllItems());
+
+    private IEnumerable<object> AllItems()
+    {
+        if (_mode == Mode.Faces) return _doc.OnWalls;
+        if (_mode == Mode.Door) return _doc.DoorOf(Rear);
+        return _doc.RailsOf(Rear).Cast<object>().Concat(_doc.DuctsOf(Rear)).Concat(_doc.PlateOf(Rear));
     }
 
     public void Fit() { _userZoom = false; InvalidateVisual(); }
@@ -245,6 +317,7 @@ internal sealed class PanelCanvas : Control
         if (_mode == Mode.Faces)
         {
             RenderFaces(ctx);
+            RenderOverlay(ctx);
             return;
         }
         // Envolvente (vista frontal sin puerta, o la puerta).
@@ -256,17 +329,19 @@ internal sealed class PanelCanvas : Control
             ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(60, 0x1F, 0x6F, 0xEB)), new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x6F, 0xEB)), 2, new DashStyle([4, 3], 0)),
                 R(g.X, g.Y, g.Width, g.Height));
         DrawText(ctx, (e.Reference is null ? "" : $"{e.Brand} {e.Reference} · ") + $"{e.Width:0} × {e.Height:0} × {e.Depth:0} mm (an × al × f) · placa {e.PlateWidth:0} × {e.PlateHeight:0}", outer.BottomLeft + new Point(0, 4), 11, Brushes.DimGray);
+        RenderOverlay(ctx);
     }
 
     private void RenderPlate(DrawingContext ctx)
     {
         var e = _doc.Enclosure;
         ctx.DrawRectangle(PlateFill, Thin, R(0, 0, e.PlateWidth, e.PlateHeight));
+        RenderGrid(ctx);
 
         foreach (var r in _doc.RailsOf(Rear))
         {
             var rect = R(r.X, r.Y, r.Length, DinRail.RailHeight);
-            ctx.DrawRectangle(RailFill, Selected == r ? SelectPen : Thin, rect);
+            ctx.DrawRectangle(RailFill, IsSelected(r) ? SelectPen : Thin, rect);
             // Agujeros alargados del carril perforado.
             if (_scale > 0.6)
                 for (var x = r.X + 10; x < r.X + r.Length - 15; x += 25)
@@ -277,7 +352,7 @@ internal sealed class PanelCanvas : Control
             var rect = R(k.X, k.Y, k.W, k.H);
             var tray = k.Style is DuctStyle.BandejaRejilla or DuctStyle.BandejaPerforada;
             var slotPen = k.Color is { } sc ? new Pen(Brush(AccessoryMeshes.Shade(sc, 0.6)), 1) : DuctSlot;
-            ctx.DrawRectangle(k.Color is { } kc ? Brush(kc) : DuctFill, Selected == k ? SelectPen : Thin, rect);
+            ctx.DrawRectangle(k.Color is { } kc ? Brush(kc) : DuctFill, IsSelected(k) ? SelectPen : Thin, rect);
             if (tray)
             {
                 // Bandeja: varillas transversales (rejilla) o agujeros (perforada), sin ranuras de dedos.
@@ -313,7 +388,7 @@ internal sealed class PanelCanvas : Control
                 if (pts.Count < 2) continue;
                 var c = PanelScene.WireColor(r.Wire.Color);
                 var pen = new Pen(new SolidColorBrush(Color.FromArgb(200, (byte)(c >> 16), (byte)(c >> 8), (byte)c)), Math.Clamp(r.Wire.Section * 0.6 * _scale, 1, 3));
-                var sel = Selected is PanelDevice sd && (r.Wire.From.Tag == sd.Tag || r.Wire.To.Tag == sd.Tag);
+                var sel = _selection.Any(o => o is PanelDevice sd && (r.Wire.From.Tag == sd.Tag || r.Wire.To.Tag == sd.Tag));
                 if (sel) pen = new Pen(pen.Brush, pen.Thickness + 1.5);
                 for (var i = 0; i + 1 < pts.Count; i++)
                     ctx.DrawLine(pen, ToPx(pts[i].X, pts[i].Y), ToPx(pts[i + 1].X, pts[i + 1].Y));
@@ -323,6 +398,7 @@ internal sealed class PanelCanvas : Control
     private void RenderDoor(DrawingContext ctx)
     {
         var e = _doc.Enclosure;
+        RenderGrid(ctx);
         // Silueta de lo que hay detrás en la placa, para no chocar con los mandos.
         foreach (var d in _doc.PlateOf(Rear))
             ctx.FillRectangle(Ghost, R(d.X + e.PlateLeft, d.Y + e.PlateTop, d.Width, d.Height));
@@ -348,6 +424,170 @@ internal sealed class PanelCanvas : Control
     }
 
     private static readonly IPen Dashed = new Pen(Brushes.DimGray, 1.5, new DashStyle([4, 3], 0));
+
+    // ------------------------------------------------------------------ rejilla, reglas y rectángulo de selección
+
+    private static readonly IPen GridMinor = new Pen(new SolidColorBrush(Color.FromArgb(75, 0x1F, 0x4F, 0x8F)), 1);
+    private static readonly IPen GridMajor = new Pen(new SolidColorBrush(Color.FromArgb(150, 0x1F, 0x4F, 0x8F)), 1);
+    private static readonly IBrush RulerFill = new SolidColorBrush(Color.FromRgb(0xF8, 0xF9, 0xFA));
+    private static readonly IPen RulerPen = new Pen(new SolidColorBrush(Color.FromRgb(0x6A, 0x70, 0x76)), 1);
+    private static readonly IPen CursorPen = new Pen(new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)), 1);
+    private static readonly IBrush BandFill = new SolidColorBrush(Color.FromArgb(40, 0x1F, 0x6F, 0xEB));
+    private static readonly IBrush BandCrossFill = new SolidColorBrush(Color.FromArgb(40, 0x2E, 0x9E, 0x4D));
+    private const double RulerTop = 20, RulerLeft = 34;
+
+    /// <summary>Zona de la rejilla en mm de esta vista: toda la envolvente (en la placa, medida desde la esquina de la placa).</summary>
+    private (double X0, double Y0, double X1, double Y1) GridArea()
+    {
+        var e = _doc.Enclosure;
+        return (-OffX, -OffY, e.Width - OffX, e.Height - OffY);
+    }
+
+    /// <summary>Rejilla con el paso elegido y una línea más marcada cada 10 pasos (si con el zoom quedan muy juntas, solo esas).</summary>
+    private void RenderGrid(DrawingContext ctx)
+    {
+        if (!ShowGrid || GridStep <= 0) return;
+        var (x0, y0, x1, y1) = GridArea();
+        var px = GridStep * _scale;
+        var major = GridStep * 10;
+        var minorOk = px >= 4;
+        if (!minorOk && major * _scale < 4) return;
+        using var clip = ctx.PushClip(R(x0, y0, x1 - x0, y1 - y0));
+        var step = minorOk ? GridStep : major;
+        for (var x = Math.Ceiling(x0 / step) * step; x <= x1 + 1e-6; x += step)
+            ctx.DrawLine(IsMultiple(x, major) ? GridMajor : GridMinor, ToPx(x, y0), ToPx(x, y1));
+        for (var y = Math.Ceiling(y0 / step) * step; y <= y1 + 1e-6; y += step)
+            ctx.DrawLine(IsMultiple(y, major) ? GridMajor : GridMinor, ToPx(x0, y), ToPx(x1, y));
+    }
+
+    private static bool IsMultiple(double v, double step) => Math.Abs(v / step - Math.Round(v / step)) < 1e-6;
+
+    /// <summary>Lo que va encima de todo: rectángulo de selección, medidas de lo que se arrastra y reglas.</summary>
+    private void RenderOverlay(DrawingContext ctx)
+    {
+        if (_band is { } b)
+        {
+            var crossing = b.To.X < b.From.X;
+            var rect = new Rect(b.From, b.To).Normalize();
+            ctx.DrawRectangle(crossing ? BandCrossFill : BandFill,
+                new Pen(new SolidColorBrush(crossing ? Color.FromRgb(0x2E, 0x9E, 0x4D) : Color.FromRgb(0x1F, 0x6F, 0xEB)), 1, crossing ? new DashStyle([4, 3], 0) : null), rect);
+        }
+        // Mientras se arrastra: posición y tamaño de lo que se mueve (o de todo el grupo), en mm y cm.
+        if (_drag is { } drag && _moved && _mode != Mode.Faces)
+        {
+            var items = _selection.Contains(drag.Item) ? _selection : [drag.Item];
+            var (bx, by, bw, bh) = BoundsOf(items);
+            var label = $"X {Measure(bx)} · Y {Measure(by)} · {Measure(bw)} × {Measure(bh)}" + (items.Count > 1 ? $" · {items.Count} elementos" : "");
+            var at = ToPx(bx, by + bh) + new Point(0, 6);
+            var ft = Text(label, 11, Brushes.White, true);
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(220, 0x1F, 0x2A, 0x36)), null, new Rect(at, new Size(ft.Width + 10, ft.Height + 4)), 3, 3);
+            ctx.DrawText(ft, at + new Point(5, 2));
+        }
+        if (ShowRulers && _mode != Mode.Faces) RenderRulers(ctx);
+    }
+
+    /// <summary>Medida escrita en las dos unidades: «235 mm (23,5 cm)».</summary>
+    private static string Measure(double mm)
+    {
+        var es = CultureInfo.GetCultureInfo("es-ES");
+        return $"{mm.ToString("0.#", es)} mm ({(mm / 10).ToString("0.##", es)} cm)";
+    }
+
+    /// <summary>Reglas arriba y a la izquierda, con el cero en la esquina de la placa (o de la puerta).</summary>
+    private void RenderRulers(DrawingContext ctx)
+    {
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        ctx.FillRectangle(RulerFill, new Rect(0, 0, w, RulerTop));
+        ctx.FillRectangle(RulerFill, new Rect(0, 0, RulerLeft, h));
+        ctx.DrawLine(RulerPen, new Point(0, RulerTop), new Point(w, RulerTop));
+        ctx.DrawLine(RulerPen, new Point(RulerLeft, 0), new Point(RulerLeft, h));
+        // Paso de las rayitas: el menor que quede a 5 px o más; números donde quepan (unos 60 px).
+        double[] steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
+        var tick = steps.FirstOrDefault(s => s * _scale >= 5, 2000);
+        var labelStep = steps.FirstOrDefault(s => s * _scale >= (UnitsCm ? 46 : 52) && s % tick == 0 && (!UnitsCm || s >= 10), 2000);
+        var mid = steps.FirstOrDefault(s => s > tick && labelStep % s == 0 && s < labelStep, labelStep);
+        var es = CultureInfo.GetCultureInfo("es-ES");
+        string Label(double mm) => UnitsCm ? (mm / 10).ToString("0.#", es) : mm.ToString("0", es);
+
+        var (mx0, _) = ToMm(new Point(RulerLeft, 0));
+        var (mx1, _) = ToMm(new Point(w, 0));
+        using (ctx.PushClip(new Rect(RulerLeft, 0, Math.Max(0, w - RulerLeft), RulerTop)))
+            for (var x = Math.Floor(mx0 / tick) * tick; x <= mx1; x += tick)
+            {
+                var px = ToPx(x, 0).X;
+                var len = IsMultiple(x, labelStep) ? RulerTop : IsMultiple(x, mid) ? 9 : 5;
+                ctx.DrawLine(RulerPen, new Point(px, RulerTop - len), new Point(px, RulerTop));
+                if (IsMultiple(x, labelStep)) DrawText(ctx, Label(x), new Point(px + 2, 1), 10, Brushes.DimGray);
+            }
+        var (_, my0) = ToMm(new Point(0, RulerTop));
+        var (_, my1) = ToMm(new Point(0, h));
+        using (ctx.PushClip(new Rect(0, RulerTop, RulerLeft, Math.Max(0, h - RulerTop))))
+            for (var y = Math.Floor(my0 / tick) * tick; y <= my1; y += tick)
+            {
+                var py = ToPx(0, y).Y;
+                var len = IsMultiple(y, labelStep) ? RulerLeft : IsMultiple(y, mid) ? 9 : 5;
+                ctx.DrawLine(RulerPen, new Point(RulerLeft - len, py), new Point(RulerLeft, py));
+                if (IsMultiple(y, labelStep)) DrawText(ctx, Label(y), new Point(2, py + 1), 10, Brushes.DimGray);
+            }
+        // Dónde está el ratón, en las dos reglas y escrito abajo a la derecha.
+        if (_mouse is { } m && m.X > RulerLeft && m.Y > RulerTop)
+        {
+            ctx.DrawLine(CursorPen, new Point(m.X, 0), new Point(m.X, RulerTop));
+            ctx.DrawLine(CursorPen, new Point(0, m.Y), new Point(RulerLeft, m.Y));
+            var (x, y) = ToMm(m);
+            var ft = Text($"X {Measure(Math.Round(x))} · Y {Measure(Math.Round(y))}", 11, Brushes.DimGray, false);
+            var at = new Point(w - ft.Width - 8, h - ft.Height - 6);
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(220, 0xF8, 0xF9, 0xFA)), null, new Rect(at - new Point(4, 2), new Size(ft.Width + 8, ft.Height + 4)), 3, 3);
+            ctx.DrawText(ft, at);
+        }
+        ctx.FillRectangle(RulerFill, new Rect(0, 0, RulerLeft, RulerTop));
+        DrawText(ctx, UnitsCm ? "cm" : "mm", new Point(6, 3), 10, Brushes.Black, bold: true);
+    }
+
+    private static FormattedText Text(string text, double size, IBrush brush, bool bold) =>
+        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal), size, brush);
+
+    /// <summary>Rectángulo de un elemento en mm de esta vista (en el desarrollo, sumando el origen de su cara).</summary>
+    private (double X, double Y, double W, double H) BoundsOf(object o)
+    {
+        switch (o)
+        {
+            case PanelDevice d when _mode == Mode.Faces:
+                var (fx, fy) = FaceOrigin(d.Location);
+                return (d.X + fx, d.Y + fy, d.Width, d.Height);
+            case PanelDevice d: return (d.X, d.Y, d.Width, d.Height);
+            case DinRail r: return (r.X, r.Y, r.Length, DinRail.RailHeight);
+            case Duct k: return (k.X, k.Y, k.W, k.H);
+            default: return (0, 0, 0, 0);
+        }
+    }
+
+    private (double X, double Y, double W, double H) BoundsOf(IReadOnlyList<object> items)
+    {
+        double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+        foreach (var o in items)
+        {
+            var (x, y, w, h) = BoundsOf(o);
+            x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x + w); y1 = Math.Max(y1, y + h);
+        }
+        return items.Count == 0 ? (0, 0, 0, 0) : (x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>
+    /// Lo que cae en el rectángulo (mm): arrastrando hacia la derecha, solo lo que queda dentro entero; hacia la
+    /// izquierda, también lo que toca (como en los programas de CAD).
+    /// </summary>
+    private IEnumerable<object> ItemsIn(double x0, double y0, double x1, double y1, bool crossing)
+    {
+        foreach (var o in AllItems())
+        {
+            var (x, y, w, h) = BoundsOf(o);
+            var inside = x >= x0 && y >= y0 && x + w <= x1 && y + h <= y1;
+            var touches = x <= x1 && x + w >= x0 && y <= y1 && y + h >= y0;
+            if (crossing ? touches : inside) yield return o;
+        }
+    }
 
     /// <summary>Desarrollo de la caja: techo arriba, suelo abajo, laterales a los lados y el frente (puerta) en medio, de referencia.</summary>
     private void RenderFaces(DrawingContext ctx)
@@ -421,7 +661,7 @@ internal sealed class PanelCanvas : Control
             DrawText(ctx, label, new Point(rect.Center.X, rect.Bottom + 2), 10, Brushes.Black, center: true, bold: true);
         }
         if (_problemTags.Contains(d.Tag)) ctx.DrawRectangle(null, ErrorPen, rect.Inflate(3));
-        if (Selected == d) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
+        if (IsSelected(d)) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
     }
 
     private void DrawDevice(DrawingContext ctx, PanelDevice d)
@@ -511,7 +751,7 @@ internal sealed class PanelCanvas : Control
                 }
         }
         if (_problemTags.Contains(d.Tag)) ctx.DrawRectangle(null, ErrorPen, rect.Inflate(3));
-        if (Selected == d) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
+        if (IsSelected(d)) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
     }
 
     /// <summary>Texto corto del aparato para dibujarlo encima (calibre o tipo).</summary>
@@ -578,7 +818,34 @@ internal sealed class PanelCanvas : Control
         if (!pt.Properties.IsLeftButtonPressed) return;
         var (x, y) = ToMm(pt.Position);
         var hit = HitTest(x, y);
-        Select(hit);
+        var multi = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        // Mayús + clic: añade o quita del conjunto, sin mover nada. Con Ctrl se decide al soltar: si no se ha
+        // arrastrado, añade o quita; si se arrastra, saca una copia.
+        if (multi && !ctrl && hit is not null)
+        {
+            Toggle(hit);
+            Hint?.Invoke(_selection.Count > 1 ? $"{_selection.Count} elementos seleccionados. Arrastra uno para mover todos; Supr los borra." : "");
+            return;
+        }
+        // Ctrl o Mayús + arrastrar en vacío (o el modo «selección por área»): rectángulo de selección.
+        if (hit is null && (multi || AreaSelectMode))
+        {
+            _band = (pt.Position, pt.Position, multi);
+            e.Pointer.Capture(this);
+            Hint?.Invoke("Hacia la derecha elige lo que quede dentro entero; hacia la izquierda, también lo que toque.");
+            return;
+        }
+        _toggleOnRelease = ctrl ? hit : null;
+        // Clic en uno que ya está en el conjunto: se arrastra todo el conjunto.
+        if (ctrl && hit is not null) { }
+        else if (hit is not null && _selection.Count > 1 && _selection.Contains(hit))
+        {
+            Selected = hit;
+            SelectionChanged?.Invoke();
+            InvalidateVisual();
+        }
+        else Select(hit);
         if (hit is not null)
         {
             var (ix, iy) = Position(hit);
@@ -588,11 +855,13 @@ internal sealed class PanelCanvas : Control
                 (ix, iy) = (ix + fox, iy + foy);
             }
             _drag = (hit, x - ix, y - iy, ix, iy);
+            _groupStart = _selection.Where(o => o != hit).Select(o => { var (ox, oy) = Position(o); return (o, ox, oy); }).ToList();
             _moved = false;
             _copyFrom = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pt.Position : null;
             e.Pointer.Capture(this);
             Hint?.Invoke(hit switch
             {
+                _ when _selection.Count > 1 => $"{_selection.Count} elementos seleccionados. Arrastra para mover el conjunto; Supr los borra.",
                 PanelDevice d when DeviceLibrary.IsEnclosureAccessory(d.Kind) => $"{d.Tag}: {d.Description}. Arrastra para moverlo{(_mode == Mode.Faces ? "; puedes llevarlo a otra cara" : "")}.",
                 PanelDevice d => $"{d.Tag}: {d.Description}. Arrastra para moverlo; se ajusta solo al carril y a los aparatos vecinos.",
                 DinRail => "Carril DIN de 35 mm. Arrastra para moverlo; cambia su largo en Propiedades.",
@@ -621,6 +890,13 @@ internal sealed class PanelCanvas : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
+        _mouse = p;
+        if (_band is { } band)
+        {
+            _band = band with { To = p };
+            InvalidateVisual();
+            return;
+        }
         if (_panFrom is { } from)
         {
             _ox += p.X - from.X;
@@ -630,22 +906,30 @@ internal sealed class PanelCanvas : Control
             InvalidateVisual();
             return;
         }
-        if (_drag is not { } drag) return;
+        if (_drag is not { } drag)
+        {
+            if (ShowRulers && _mode != Mode.Faces) InvalidateVisual();
+            return;
+        }
         if (_copyFrom is { } cf)
         {
             if (Math.Abs(p.X - cf.X) + Math.Abs(p.Y - cf.Y) < Duplicar.UmbralArrastre) return;
             _copyFrom = null;
+            _toggleOnRelease = null;
             var copy = AddCopy(drag.Item);
             drag = (copy, drag.Dx, drag.Dy, drag.X0, drag.Y0);
             _drag = drag;
+            _groupStart = [];
             Select(copy);
             Hint?.Invoke("Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
         }
         var (x, y) = ToMm(p);
         double nx = x - drag.Dx, ny = y - drag.Dy;
+        var group = _groupStart.Count > 0;
+        var stepMm = GridActive ? GridStep : 5;
         switch (drag.Item)
         {
-            case PanelDevice d when _mode == Mode.Faces:
+            case PanelDevice d when _mode == Mode.Faces && !group:
             {
                 // Se puede pasar de una cara a otra: manda la cara donde cae el centro.
                 var face = FaceAt(nx + d.Width / 2, ny + d.Height / 2) ?? d.Location;
@@ -655,25 +939,56 @@ internal sealed class PanelCanvas : Control
                 d.Y = Math.Round(ny - foy);
                 break;
             }
+            case PanelDevice d when _mode == Mode.Faces:
+                // En grupo cada uno se queda en su cara.
+                d.X = Math.Round(nx - FaceOrigin(d.Location).X);
+                d.Y = Math.Round(ny - FaceOrigin(d.Location).Y);
+                break;
             case PanelDevice d:
                 (d.X, d.Y) = Snap(d, nx, ny);
                 break;
             case DinRail r:
-                r.X = Math.Round(nx / 5) * 5;
-                r.Y = Math.Round(ny / 5) * 5;
+                r.X = Math.Round(nx / stepMm) * stepMm;
+                r.Y = Math.Round(ny / stepMm) * stepMm;
                 break;
             case Duct k:
-                k.X = Math.Round(nx / 5) * 5;
-                k.Y = Math.Round(ny / 5) * 5;
+                k.X = Math.Round(nx / stepMm) * stepMm;
+                k.Y = Math.Round(ny / stepMm) * stepMm;
                 break;
+        }
+        // El resto del conjunto se mueve lo mismo que el principal (que ya se ha ajustado al imán).
+        if (group)
+        {
+            var (px, py) = Position(drag.Item);
+            if (_mode == Mode.Faces && drag.Item is PanelDevice pd) (px, py) = (px + FaceOrigin(pd.Location).X, py + FaceOrigin(pd.Location).Y);
+            double ddx = px - drag.X0, ddy = py - drag.Y0;
+            foreach (var (o, ox, oy) in _groupStart) SetPosition(o, ox + ddx, oy + ddy);
         }
         _moved = true;
         InvalidateVisual();
     }
 
-    /// <summary>Imán: al carril más cercano (centrado) y a los cantos de los aparatos vecinos del mismo carril.</summary>
+    private static void SetPosition(object o, double x, double y)
+    {
+        switch (o)
+        {
+            case PanelDevice d: d.X = Math.Round(x, 1); d.Y = Math.Round(y, 1); break;
+            case DinRail r: r.X = Math.Round(x, 1); r.Y = Math.Round(y, 1); break;
+            case Duct k: k.X = Math.Round(x, 1); k.Y = Math.Round(y, 1); break;
+        }
+    }
+
+    /// <summary>
+    /// Imán: con la rejilla activa, a la rejilla; si no, a los cantos de los aparatos vecinos del mismo carril. En
+    /// los dos casos un aparato de carril se centra en el carril más cercano.
+    /// </summary>
     private (double X, double Y) Snap(PanelDevice d, double x, double y)
     {
+        if (GridActive)
+        {
+            x = Math.Round(x / GridStep) * GridStep;
+            y = Math.Round(y / GridStep) * GridStep;
+        }
         x = Math.Round(x * 2) / 2;
         y = Math.Round(y * 2) / 2;
         if (d.Location != DeviceLocation.Plate) return (Math.Round(x), Math.Round(y));
@@ -684,9 +999,10 @@ internal sealed class PanelCanvas : Control
                 .OrderBy(r => Math.Abs(r.CenterY - center)).FirstOrDefault();
             if (rail is not null && Math.Abs(rail.CenterY - center) < 30) y = rail.CenterY - d.Height / 2;
         }
+        if (GridActive) return (x, y);
         foreach (var o in _doc.PlateOf(Rear))
         {
-            if (o == d || Math.Abs(o.Y + o.Height / 2 - (y + d.Height / 2)) > 20) continue;
+            if (o == d || _selection.Contains(o) || Math.Abs(o.Y + o.Height / 2 - (y + d.Height / 2)) > 20) continue;
             if (Math.Abs(x - (o.X + o.Width)) < 4) x = o.X + o.Width;
             else if (Math.Abs(x + d.Width - o.X) < 4) x = o.X - d.Width;
         }
@@ -699,6 +1015,25 @@ internal sealed class PanelCanvas : Control
         e.Pointer.Capture(null);
         if (_panFrom is not null) Cursor = null;
         _panFrom = null;
+        if (_band is { } band)
+        {
+            _band = null;
+            var (ax, ay) = ToMm(band.From);
+            var (bx, by) = ToMm(band.To);
+            if (Math.Abs(band.To.X - band.From.X) + Math.Abs(band.To.Y - band.From.Y) < 4)
+            {
+                if (!band.Add) Select(null);
+            }
+            else
+            {
+                var found = ItemsIn(Math.Min(ax, bx), Math.Min(ay, by), Math.Max(ax, bx), Math.Max(ay, by), crossing: band.To.X < band.From.X).ToList();
+                SelectMany(band.Add ? _selection.Concat(found).ToList() : found);
+                Hint?.Invoke(_selection.Count == 0 ? "No hay nada dentro del rectángulo."
+                    : $"{_selection.Count} elementos seleccionados. Arrastra uno para mover todos; flechas = 1 mm (Mayús, 10 mm); Supr los borra.");
+            }
+            InvalidateVisual();
+            return;
+        }
         // Clic derecho quieto sobre un aparato: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
         if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
         {
@@ -716,13 +1051,21 @@ internal sealed class PanelCanvas : Control
         }
         if (_drag is { } drag && _moved)
         {
-            var name = drag.Item switch { PanelDevice d => d.Tag, DinRail => "carril", Duct => "canaleta", _ => "" };
+            var name = _groupStart.Count > 0 ? $"{_groupStart.Count + 1} elementos" : drag.Item switch { PanelDevice d => d.Tag, DinRail => "carril", Duct => "canaleta", _ => "" };
             Modified?.Invoke(_draggingCopy ? $"Copiar {name}" : $"Mover {name}");
             SelectionChanged?.Invoke();
         }
+        else if (_toggleOnRelease is { } t && !_moved)
+        {
+            Toggle(t);
+            Hint?.Invoke(_selection.Count > 1 ? $"{_selection.Count} elementos seleccionados. Arrastra uno para mover todos; Supr los borra." : "");
+        }
         _drag = null;
+        _groupStart = [];
         _copyFrom = null;
+        _toggleOnRelease = null;
         _draggingCopy = false;
+        InvalidateVisual();
     }
 
     // ------------------------------------------------------------------ copiar y pegar
@@ -780,6 +1123,13 @@ internal sealed class PanelCanvas : Control
         }
     }
 
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _mouse = null;
+        InvalidateVisual();
+    }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
@@ -796,18 +1146,27 @@ internal sealed class PanelCanvas : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (Selected is null) return;
+        if (e.Key == Key.A && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            SelectAll();
+            Hint?.Invoke($"{_selection.Count} elementos seleccionados.");
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _selection.Count > 0) { Select(null); e.Handled = true; return; }
+        if (_selection.Count == 0) return;
         var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
         double dx = e.Key switch { Key.Left => -step, Key.Right => step, _ => 0 };
         double dy = e.Key switch { Key.Up => -step, Key.Down => step, _ => 0 };
         if (dx == 0 && dy == 0) return;
-        switch (Selected)
-        {
-            case PanelDevice d: d.X += dx; d.Y += dy; break;
-            case DinRail r: r.X += dx; r.Y += dy; break;
-            case Duct k: k.X += dx; k.Y += dy; break;
-        }
-        Modified?.Invoke("Mover");
+        foreach (var o in _selection)
+            switch (o)
+            {
+                case PanelDevice d: d.X += dx; d.Y += dy; break;
+                case DinRail r: r.X += dx; r.Y += dy; break;
+                case Duct k: k.X += dx; k.Y += dy; break;
+            }
+        Modified?.Invoke(_selection.Count > 1 ? $"Mover {_selection.Count} elementos" : "Mover");
         SelectionChanged?.Invoke();
         e.Handled = true;
     }
