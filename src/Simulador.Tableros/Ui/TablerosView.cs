@@ -324,7 +324,7 @@ internal sealed class TablerosView : DockPanel, IMenuSource
         }) with { SeparatorBefore = true };
         yield return new MenuCommand("Deshacer", Undo) { Quick = QuickAction.Undo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Z", IsEnabled = () => _historyPos > 0 };
         yield return new MenuCommand("Rehacer", Redo) { Quick = QuickAction.Redo, Menu = MenuNames.Edit, Shortcut = "Ctrl+Y", IsEnabled = () => _historyPos < _history.Count - 1 };
-        yield return new MenuCommand("Cortar", () => { ActiveCanvas.CopySelection(); DeleteSelected(); }) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, SeparatorBefore = true, IsEnabled = () => ActiveCanvas.CanCopy };
+        yield return new MenuCommand("Cortar", () => { ActiveCanvas.CopySelection(); ActiveCanvas.Select(ActiveCanvas.Selected); DeleteSelected(); }) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, SeparatorBefore = true, IsEnabled = () => ActiveCanvas.CanCopy };
         yield return new MenuCommand("Copiar", () => ActiveCanvas.CopySelection()) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => ActiveCanvas.CanCopy };
         yield return new MenuCommand("Pegar", () => ActiveCanvas.Paste()) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => PanelCanvas.CanPaste && _tabs.SelectedIndex is 0 or 1 or FacesTabIndex };
         yield return new MenuCommand("Borrar", DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, Shortcut = "Supr", IsEnabled = () => ActiveCanvas.SelectedItems.Count > 0 };
