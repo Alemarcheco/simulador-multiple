@@ -11,7 +11,7 @@ namespace Simulador.Circuitos.Pcb;
 public enum PcbTool { Select, Track }
 
 /// <summary>
-/// Lienzo del editor de placas. Rueda = zoom, botón derecho o central arrastrando = desplazar.
+/// Lienzo del editor de placas. Rueda = zoom; botón derecho o central arrastrando, o el izquierdo sobre una zona vacía, = desplazar.
 /// Teclas: R girar, X pista, Supr borrar, Espacio cambia la forma de la esquina, Esc cancelar, Ctrl+Z / Ctrl+Y.
 /// </summary>
 public sealed class PcbCanvas : Control
@@ -224,9 +224,7 @@ public sealed class PcbCanvas : Control
         if (point.Properties.IsMiddleButtonPressed ||
             (point.Properties.IsRightButtonPressed && !(_tool == PcbTool.Track && _trackStart is not null)))
         {
-            _panStart = point.Position;
-            _panOrigin = _offset;
-            e.Pointer.Capture(this);
+            StartPan(e, point.Position);
             return;
         }
 
@@ -269,7 +267,17 @@ public sealed class PcbCanvas : Control
                 Checkpoint();
                 e.Pointer.Capture(this);
             }
+            else if (hit is null)
+                StartPan(e, point.Position); // zona vacía: arrastrando se mueve la vista
         }
+    }
+
+    private void StartPan(PointerPressedEventArgs e, Point at)
+    {
+        _panStart = at;
+        _panOrigin = _offset;
+        Cursor = new Cursor(StandardCursorType.SizeAll);
+        e.Pointer.Capture(this);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -298,6 +306,7 @@ public sealed class PcbCanvas : Control
             if (Selected is PcbFootprint f && f.Position != _dragOrigin) Changed();
             else _undo.TryPop(out _);
         }
+        if (_panStart is not null) Cursor = null;
         _panStart = null;
         e.Pointer.Capture(null);
     }

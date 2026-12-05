@@ -41,7 +41,7 @@ Ten en cuenta:
 - **Mover**: arrastra un aparato. Se centra solo en el carril más cercano y se pega a los aparatos de al lado. Con las flechas se mueve 1 mm (con `Mayús`, 10 mm).
 - **Añadir**: `🧩 Añadir aparato` (lo pone en el primer hueco libre), `➖ Carril DIN`, `▭ Canaleta H` y `▯ Canaleta V`.
 - **Borrar**: `🗑 Borrar` o `Supr`. **Deshacer**: `Ctrl+Z`.
-- **Vista**: rueda para acercar, botón derecho o central para desplazar, `⤢ Ajustar` para encuadrar.
+- **Vista**: rueda para acercar; para desplazar, arrastra con el botón izquierdo sobre una zona vacía (o con el derecho o el central); `⤢ Ajustar` para encuadrar.
 - `〰 Hilos` dibuja el recorrido de cada conductor por las canaletas, con su color. Al seleccionar un aparato se resaltan sus hilos.
 - `⚙ Distribuir` vuelve a elegir la envolvente y a colocarlo todo.
 

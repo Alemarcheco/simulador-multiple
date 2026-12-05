@@ -12,7 +12,8 @@ namespace Simulador.Tableros.Ui;
 /// <summary>
 /// Vista frontal editable del tablero: la placa de montaje (carriles, canaletas, aparatos y recorrido de los hilos)
 /// o la puerta (mandos y pilotos, con la silueta de la placa detrás). Arrastrar mueve, con imán al carril y a los
-/// aparatos vecinos; rueda = zoom; botón central o derecho = desplazar; flechas = mover 1 mm (Mayús, 10 mm).
+/// aparatos vecinos; rueda = zoom; arrastrar con el botón izquierdo en una zona vacía, o con el central o
+/// el derecho = desplazar la vista; flechas = mover 1 mm (Mayús, 10 mm).
 /// </summary>
 internal sealed class PanelCanvas : Control
 {
@@ -567,9 +568,11 @@ internal sealed class PanelCanvas : Control
         {
             _panFrom = pt.Position;
             _rightPress = pt.Properties.IsRightButtonPressed ? pt.Position : null;
+            Cursor = new Cursor(StandardCursorType.SizeAll);
             e.Pointer.Capture(this);
             return;
         }
+        if (!pt.Properties.IsLeftButtonPressed) return;
         var (x, y) = ToMm(pt.Position);
         var hit = HitTest(x, y);
         Select(hit);
@@ -592,6 +595,13 @@ internal sealed class PanelCanvas : Control
                 Duct => "Canaleta. Arrastra para moverla; cambia sus medidas en Propiedades.",
                 _ => "",
             });
+        }
+        else
+        {
+            // Clic izquierdo en una zona vacía: arrastrando se mueve la vista.
+            _panFrom = pt.Position;
+            Cursor = new Cursor(StandardCursorType.SizeAll);
+            e.Pointer.Capture(this);
         }
     }
 
@@ -673,6 +683,7 @@ internal sealed class PanelCanvas : Control
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
+        if (_panFrom is not null) Cursor = null;
         _panFrom = null;
         // Clic derecho quieto sobre un aparato: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
         if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
