@@ -6,7 +6,6 @@ using Avalonia.Media;
 using Simulador.Core.Editing;
 using Simulador.Hidraulica.Model;
 using Simulador.Hidraulica.Solver;
-using Simulador.Core.Editing;
 using Simulador.Shared;
 
 namespace Simulador.Hidraulica.Ui;
