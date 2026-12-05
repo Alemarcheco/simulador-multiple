@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Simulador.Core.Signals;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Banco.Mesa.Ui;
 
@@ -117,6 +119,9 @@ public sealed class BenchCanvas : Control
         }
         return null;
     }
+
+    /// <summary>Dónde se pulsó el botón derecho: si se suelta sin mover sobre una pieza, sale su menú.</summary>
+    private Point? _rightPress;
 
     private BenchPart? PartAt(Point world)
     {
@@ -246,6 +251,8 @@ public sealed class BenchCanvas : Control
             DrawGrid(ctx);
             foreach (var w in _project.Wires) DrawWire(ctx, w);
             foreach (var p in _project.Parts) DrawPart(ctx, p);
+            foreach (var p in _project.Parts.Where(x => x.LockPosition))
+                LockUi.DrawBadge(ctx, Layout(p).Box.TopRight + new Point(8, -10), p, 11);
             if (_drag == Drag.Wire && _wireFrom is { } from && Slot(from.Part, from.Port) is { } s)
             {
                 var pen = new Pen(new SolidColorBrush(PortColor(s.Def)), 2, new DashStyle([4, 3], 0));
@@ -465,7 +472,9 @@ public sealed class BenchCanvas : Control
 
         if (pt.Properties.IsMiddleButtonPressed || pt.Properties.IsRightButtonPressed)
         {
-            _drag = Drag.Pan; _panStart = _pan; e.Pointer.Capture(this); return;
+            _drag = Drag.Pan; _panStart = _pan; e.Pointer.Capture(this);
+            _rightPress = pt.Properties.IsRightButtonPressed && Pending is null ? pt.Position : null;
+            return;
         }
 
         if (Pending is not null)
@@ -501,6 +510,11 @@ public sealed class BenchCanvas : Control
             {
                 _drag = Drag.Press; _pressedPart = hit.Id;
                 PartPressed?.Invoke(this, (hit.Id, true));
+            }
+            else if (hit.LockPosition)
+            {
+                Message?.Invoke(this, ObjectLock.Describe(hit, hit.Id));
+                return;
             }
             else
             {
@@ -587,6 +601,22 @@ public sealed class BenchCanvas : Control
         var drag = _drag;
         _drag = Drag.None;
         e.Pointer.Capture(null);
+        // Clic derecho quieto sobre una pieza: menú para bloquearla (arrastrando con el derecho, se mueve la vista).
+        if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
+        {
+            _rightPress = null;
+            var sp = e.GetPosition(this);
+            if (!Running && Math.Abs(sp.X - rp.X) + Math.Abs(sp.Y - rp.Y) < 5 && PartAt(world) is { } target)
+            {
+                Select(target);
+                LockUi.Menu(target.Id, [target], what =>
+                {
+                    ProjectChanged?.Invoke(this, EventArgs.Empty);
+                    Message?.Invoke(this, what);
+                    InvalidateVisual();
+                }, hasSize: false).Open(this);
+            }
+        }
         if (drag == Drag.Press && _pressedPart is not null)
         {
             PartPressed?.Invoke(this, (_pressedPart, false));

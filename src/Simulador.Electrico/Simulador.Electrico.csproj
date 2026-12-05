@@ -15,4 +15,8 @@
   <ItemGroup>
     <None Include="Catalogos\*.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Bloquear posición/tamaño: menú y candado comunes a los editores. -->
+    <Compile Include="..\Shared\LockUi.cs" Link="Shared\LockUi.cs" />
+  </ItemGroup>
 </Project>

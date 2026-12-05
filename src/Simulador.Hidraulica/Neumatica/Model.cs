@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Simulador.Core.Editing;
 
 namespace Simulador.Hidraulica.Neumatica;
 
@@ -16,13 +17,17 @@ public readonly record struct PortDef(string Name, double Dx, double Dy);
 [JsonDerivedType(typeof(LogicValve), "logica")]
 [JsonDerivedType(typeof(Cylinder), "cilindro")]
 [JsonDerivedType(typeof(Gauge), "manometro")]
-public abstract class PneumaticComponent
+public abstract class PneumaticComponent : ILockable
 {
     public string Id { get; set; } = "";
     public double X { get; set; }
     public double Y { get; set; }
     /// <summary>Giro del símbolo en grados (0, 90, 180, 270).</summary>
     public int Rotation { get; set; }
+    /// <summary>Bloqueado con clic derecho: no se mueve ni gira.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockPosition { get; set; }
+    /// <summary>Símbolo de tamaño fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LockSize { get; set; }
 
     [JsonIgnore] public abstract string TypeName { get; }
     /// <summary>Tomas sin girar.</summary>

@@ -6,6 +6,8 @@ using Avalonia.Media;
 using Simulador.Core.Editing;
 using Simulador.Hidraulica.Model;
 using Simulador.Hidraulica.Solver;
+using Simulador.Core.Editing;
+using Simulador.Shared;
 
 namespace Simulador.Hidraulica.Ui;
 
@@ -107,6 +109,13 @@ public sealed class NetworkCanvas : Control
         foreach (var link in _net.Links) DrawLink(ctx, link);
         foreach (var node in _net.Nodes) DrawNode(ctx, node);
         foreach (var s in _net.Sensors) DrawSensor(ctx, s);
+        foreach (var node in _net.Nodes.Where(n => n.LockPosition))
+        {
+            var (hw, hh) = node switch { Tank => (TankW / 2, TankH / 2), Reservoir => (36.0, 20.0), _ => (NodeRadius + 2.0, NodeRadius + 2.0) };
+            LockUi.DrawBadge(ctx, new Point(node.X + hw + 14, node.Y - hh - 14), node, 10);
+        }
+        foreach (var s in _net.Sensors.Where(x => x.LockPosition))
+            LockUi.DrawBadge(ctx, new Point(s.X + 26, s.Y - 26), s, 10);
 
         if (_pendingLinkStart is not null && _net.FindNode(_pendingLinkStart) is { } start)
             ctx.DrawLine(new Pen(Accent, 2, new DashStyle([4, 4], 0)), Anchor(start), _mouse);
@@ -369,6 +378,13 @@ public sealed class NetworkCanvas : Control
 
     // ---------------------------------------------------------------- Selección
 
+    private static string LockName(object o) => o switch
+    {
+        HydraulicNode n => n.Id,
+        Sensor s => s.Id,
+        _ => "",
+    };
+
     public object? HitTest(Point p)
     {
         foreach (var s in _net.Sensors) if (Dist(p, new Point(s.X, s.Y)) < 16) return s;
@@ -403,14 +419,31 @@ public sealed class NetworkCanvas : Control
         Focus();
         var pos = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
-        if (props.IsRightButtonPressed) { CancelPending(); Tool = Tool.Select; Hint?.Invoke(this, "Herramienta: seleccionar"); return; }
+        if (props.IsRightButtonPressed)
+        {
+            // Clic derecho sobre un depósito, tanque, nudo o instrumento (con la herramienta de seleccionar): menú para bloquearlo.
+            if (!DesignLocked && Tool == Tool.Select && _pendingLinkStart is null && HitTest(pos) is ILockable target)
+            {
+                Selected = target;
+                LockUi.Menu(LockName(target), [target], what =>
+                {
+                    DesignChanged?.Invoke(this, EventArgs.Empty);
+                    Hint?.Invoke(this, what);
+                    InvalidateVisual();
+                }, hasSize: false).Open(this);
+                return;
+            }
+            CancelPending(); Tool = Tool.Select; Hint?.Invoke(this, "Herramienta: seleccionar"); return;
+        }
         if (!props.IsLeftButtonPressed) return;
 
         var hit = HitTest(pos);
         if (DesignLocked || Tool == Tool.Select)
         {
             Selected = hit;
-            if (!DesignLocked && hit is HydraulicNode n) { _dragging = n; _dragOffset = new Point(n.X, n.Y) - pos; }
+            if (!DesignLocked && hit is ILockable { LockPosition: true } locked)
+                Hint?.Invoke(this, ObjectLock.Describe(locked, LockName(locked)));
+            else if (!DesignLocked && hit is HydraulicNode n) { _dragging = n; _dragOffset = new Point(n.X, n.Y) - pos; }
             else if (!DesignLocked && hit is Sensor s) { _dragging = s; _dragOffset = new Point(s.X, s.Y) - pos; }
             _copyFrom = _dragging is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pos : null;
             return;

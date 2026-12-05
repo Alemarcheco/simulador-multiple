@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Simulador.Core.Editing;
 
 namespace Simulador.Banco.Mesa;
 
@@ -85,12 +86,16 @@ public sealed class BenchProject
 }
 
 /// <summary>Una pieza colocada en la mesa. Los parámetros se guardan como texto (números con punto decimal).</summary>
-public sealed class BenchPart
+public sealed class BenchPart : ILockable
 {
     public string Id { get; set; } = "";
     public string Type { get; set; } = "";
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>Bloqueada con clic derecho: no se mueve por la mesa.</summary>
+    public bool LockPosition { get; set; }
+    /// <summary>La caja de la pieza tiene tamaño fijo: se guarda por si acaso (ver <see cref="ILockable"/>).</summary>
+    public bool LockSize { get; set; }
     public Dictionary<string, string> Params { get; set; } = [];
 
     public string? this[string key]

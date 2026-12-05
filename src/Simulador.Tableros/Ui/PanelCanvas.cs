@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Simulador.Core.Editing;
+using Simulador.Shared;
 using Simulador.Tableros.Model;
 using Simulador.Tableros.Rendering;
 
@@ -74,8 +75,8 @@ internal sealed class PanelCanvas : Control
     /// <summary>El usuario ha movido algo (hay que rehacer el cableado).</summary>
     public event Action<string>? Modified;
     public event Action<string>? Hint;
-    /// <summary>Clic derecho sobre un aparato (sin arrastrar): menú del aparato.</summary>
-    public event Action<PanelDevice>? DeviceMenuRequested;
+    /// <summary>Clic derecho sobre un aparato, carril o canaleta (sin arrastrar): su menú.</summary>
+    public event Action<object>? ItemMenuRequested;
     /// <summary>
     /// Se ha soltado algo del panel de la librería: dónde va (null = su sitio habitual) y la posición (mm, esquina
     /// superior izquierda; ya ajustada al carril en un aparato) o null para ponerlo al primer hueco o en un armario.
@@ -311,7 +312,18 @@ internal sealed class PanelCanvas : Control
     private static readonly IPen ErrorPen = new Pen(Brushes.Red, 2, new DashStyle([3, 2], 0));
     private static readonly IBrush Ghost = new SolidColorBrush(Color.FromArgb(40, 30, 40, 60));
 
+    /// <summary>Lo dibujado en esta pasada, para poner encima el candado de lo bloqueado.</summary>
+    private readonly List<(Rect Rect, ILockable Item)> _badges = [];
+
     public override void Render(DrawingContext ctx)
+    {
+        _badges.Clear();
+        RenderAll(ctx);
+        foreach (var (rect, item) in _badges)
+            if (item.IsLocked()) LockUi.DrawBadge(ctx, rect.TopRight, item, Math.Clamp(Math.Min(rect.Width, rect.Height) * 0.45, 9, 14));
+    }
+
+    private void RenderAll(DrawingContext ctx)
     {
         AutoFit();
         ctx.FillRectangle(Paper, new Rect(Bounds.Size));
@@ -344,12 +356,17 @@ internal sealed class PanelCanvas : Control
         {
             var rect = R(r.X, r.Y, r.Length, DinRail.RailHeight);
             ctx.DrawRectangle(RailFill, IsSelected(r) ? SelectPen : Thin, rect);
+            _badges.Add((rect, r));
             // Agujeros alargados del carril perforado.
             if (_scale > 0.6)
                 for (var x = r.X + 10; x < r.X + r.Length - 15; x += 25)
                     ctx.FillRectangle(Brushes.DimGray, R(x, r.Y + 15, 12, 5));
         }
-        foreach (var k in _doc.DuctsOf(Rear)) DrawDuct(ctx, k);
+        foreach (var k in _doc.DuctsOf(Rear))
+        {
+            DrawDuct(ctx, k);
+            _badges.Add((R(k.X, k.Y, k.W, k.H), k));
+        }
 
         foreach (var d in _doc.PlateOf(Rear)) DrawDevice(ctx, d);
 
@@ -366,7 +383,7 @@ internal sealed class PanelCanvas : Control
                     ctx.DrawLine(pen, ToPx(pts[i].X, pts[i].Y), ToPx(pts[i + 1].X, pts[i + 1].Y));
             }
         // Tiradores de la canaleta elegida, por encima de todo para poder cogerlos.
-        if (Selected is Duct selDuct && _doc.Ducts.Contains(selDuct) && selDuct.Rear == Rear) DrawDuctHandles(ctx, selDuct);
+        if (Selected is Duct selDuct && !selDuct.LockSize && _doc.Ducts.Contains(selDuct) && selDuct.Rear == Rear) DrawDuctHandles(ctx, selDuct);
     }
 
     private void RenderDoor(DrawingContext ctx)
@@ -636,6 +653,7 @@ internal sealed class PanelCanvas : Control
         }
         if (_problemTags.Contains(d.Tag)) ctx.DrawRectangle(null, ErrorPen, rect.Inflate(3));
         if (IsSelected(d)) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
+        _badges.Add((rect, d));
     }
 
     private void DrawDevice(DrawingContext ctx, PanelDevice d)
@@ -726,6 +744,7 @@ internal sealed class PanelCanvas : Control
         }
         if (_problemTags.Contains(d.Tag)) ctx.DrawRectangle(null, ErrorPen, rect.Inflate(3));
         if (IsSelected(d)) ctx.DrawRectangle(null, SelectPen, rect.Inflate(2));
+        _badges.Add((rect, d));
     }
 
     /// <summary>Texto corto del aparato para dibujarlo encima (calibre o tipo).</summary>
@@ -829,7 +848,7 @@ internal sealed class PanelCanvas : Control
     /// <summary>Punta de la canaleta elegida bajo el ratón (tirador para cambiar el largo), o null.</summary>
     private (Duct Duct, bool AtEnd)? HandleHit(Point p)
     {
-        if (_mode != Mode.Plate || Selected is not Duct k || k.Rear != Rear) return null;
+        if (_mode != Mode.Plate || Selected is not Duct k || k.Rear != Rear || k.LockSize) return null;
         foreach (var atEnd in new[] { true, false })
         {
             var (x, y) = HandleAt(k, atEnd);
@@ -951,8 +970,13 @@ internal sealed class PanelCanvas : Control
                 var (fox, foy) = FaceOrigin(wd.Location);
                 (ix, iy) = (ix + fox, iy + foy);
             }
+            if (hit is ILockable { LockPosition: true } locked)
+            {
+                Hint?.Invoke(ObjectLock.Describe(locked, ItemName(hit)));
+                return;
+            }
             _drag = (hit, x - ix, y - iy, ix, iy);
-            _groupStart = _selection.Where(o => o != hit).Select(o => { var (ox, oy) = Position(o); return (o, ox, oy); }).ToList();
+            _groupStart = _selection.Where(o => o != hit && o is not ILockable { LockPosition: true }).Select(o => { var (ox, oy) = Position(o); return (o, ox, oy); }).ToList();
             _moved = false;
             _copyFrom = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pt.Position : null;
             e.Pointer.Capture(this);
@@ -974,6 +998,14 @@ internal sealed class PanelCanvas : Control
             e.Pointer.Capture(this);
         }
     }
+
+    private static string ItemName(object o) => o switch
+    {
+        PanelDevice d => d.Tag,
+        DinRail => "El carril",
+        Duct => "La canaleta",
+        _ => "",
+    };
 
     private static (double X, double Y) Position(object o) => o switch
     {
@@ -1145,7 +1177,7 @@ internal sealed class PanelCanvas : Control
             InvalidateVisual();
             return;
         }
-        // Clic derecho quieto sobre un aparato: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
+        // Clic derecho quieto sobre un aparato, carril o canaleta: se selecciona y se abre su menú (arrastrando con el derecho, se mueve la vista).
         if (e.InitialPressMouseButton == MouseButton.Right && _rightPress is { } rp)
         {
             _rightPress = null;
@@ -1153,10 +1185,10 @@ internal sealed class PanelCanvas : Control
             if (Math.Abs(p.X - rp.X) + Math.Abs(p.Y - rp.Y) < 5)
             {
                 var (x, y) = ToMm(p);
-                if (HitTest(x, y) is PanelDevice d)
+                if (HitTest(x, y) is { } hit)
                 {
-                    Select(d);
-                    DeviceMenuRequested?.Invoke(d);
+                    Select(hit);
+                    ItemMenuRequested?.Invoke(hit);
                 }
             }
         }
@@ -1276,14 +1308,21 @@ internal sealed class PanelCanvas : Control
         double dx = e.Key switch { Key.Left => -step, Key.Right => step, _ => 0 };
         double dy = e.Key switch { Key.Up => -step, Key.Down => step, _ => 0 };
         if (dx == 0 && dy == 0) return;
-        foreach (var o in _selection)
+        var movable = _selection.Where(o => o is not ILockable { LockPosition: true }).ToList();
+        if (movable.Count == 0)
+        {
+            if (Selected is ILockable locked) Hint?.Invoke(ObjectLock.Describe(locked, ItemName(Selected)));
+            e.Handled = true;
+            return;
+        }
+        foreach (var o in movable)
             switch (o)
             {
                 case PanelDevice d: d.X += dx; d.Y += dy; break;
                 case DinRail r: r.X += dx; r.Y += dy; break;
                 case Duct k: k.X += dx; k.Y += dy; break;
             }
-        Modified?.Invoke(_selection.Count > 1 ? $"Mover {_selection.Count} elementos" : "Mover");
+        Modified?.Invoke(movable.Count > 1 ? $"Mover {movable.Count} elementos" : "Mover");
         SelectionChanged?.Invoke();
         e.Handled = true;
     }

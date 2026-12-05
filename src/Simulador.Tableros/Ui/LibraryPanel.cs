@@ -239,10 +239,10 @@ internal sealed class LibraryPanel : DockPanel
             ? "La caja del tablero toma las medidas de este modelo (la placa y la puerta se ajustan solas). Los aparatos no se mueven: pulsa «Distribuir» si quieres recolocarlos."
             : "Lo pone en el primer hueco libre del carril (o de la puerta), en la cara que estás viendo.");
         // Cambiar el seleccionado solo por un modelo de fabricante (un genérico no tiene referencia que poner).
-        var canReplace = e is { Kind: LibraryEntryKind.Catalog } && _selectedDevice is not null;
+        var canReplace = e is { Kind: LibraryEntryKind.Catalog } && _selectedDevice is { LockSize: false };
         _replace.IsVisible = _selectedDevice is not null;
         _replace.IsEnabled = canReplace;
         _replace.Content = _selectedDevice is { } sd ? $"🔁 Cambiar {sd.Tag} por este" : "🔁 Cambiar el seleccionado";
-        ToolTip.SetTip(_replace, e is { Kind: not LibraryEntryKind.Catalog } ? "Elige un aparato de fabricante para cambiar el seleccionado por él." : "Conserva la designación, los bornes, los cables y el sitio; cambian la referencia, las medidas y el modelo 3D.");
+        ToolTip.SetTip(_replace, _selectedDevice is { LockSize: true } ? "Tiene el tamaño bloqueado: desbloquéalo (clic derecho) para cambiarlo por otro modelo." : e is { Kind: not LibraryEntryKind.Catalog } ? "Elige un aparato de fabricante para cambiar el seleccionado por él." : "Conserva la designación, los bornes, los cables y el sitio; cambian la referencia, las medidas y el modelo 3D.");
     }
 }

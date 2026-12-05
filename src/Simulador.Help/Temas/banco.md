@@ -136,3 +136,7 @@ Pon un **Embarrado (reparto)**: une la red (o el contactor general) a su `Entrad
 ## ¿Por qué el tanque no se llena?
 <!-- palabras: no se llena, no arranca bomba, tanque vacio -->
 Mira si la salida del PLC que manda el contactor está activa (en la ficha del PLC o con la línea de tiempo) y si el motor gira. Si el térmico ha disparado, **Avisos** te lo explica: corrige el ajuste y pulsa `Rearmar térmico` en la ficha del contactor, o `⟲ Reiniciar`.
+
+## Bloquear un componente
+
+Clic derecho sobre un pieza de la Mesa libre › **Bloquear posición**: ya no se mueve ni gira sin querer (aparece un candado azul). Vuelve a pulsarlo, o **Desbloquear**, para soltarlo. Se guarda en el archivo.
