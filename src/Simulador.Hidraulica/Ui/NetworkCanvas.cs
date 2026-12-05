@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Simulador.Core.Editing;
 using Simulador.Hidraulica.Model;
 using Simulador.Hidraulica.Solver;
 
@@ -44,6 +45,7 @@ public sealed class NetworkCanvas : Control
     private Point _mouse;
     private object? _dragging;
     private Point _dragOffset;
+    private Point? _copyFrom; // Ctrl + arrastrar: se arrastra una copia
     private double _flowPhase;
 
     public Tool Tool { get; set; } = Tool.Select;
@@ -410,6 +412,7 @@ public sealed class NetworkCanvas : Control
             Selected = hit;
             if (!DesignLocked && hit is HydraulicNode n) { _dragging = n; _dragOffset = new Point(n.X, n.Y) - pos; }
             else if (!DesignLocked && hit is Sensor s) { _dragging = s; _dragOffset = new Point(s.X, s.Y) - pos; }
+            _copyFrom = _dragging is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) ? pos : null;
             return;
         }
 
@@ -436,6 +439,14 @@ public sealed class NetworkCanvas : Control
         _mouse = e.GetPosition(this);
         if (_dragging is not null)
         {
+            if (_copyFrom is { } cf)
+            {
+                if (Math.Abs(_mouse.X - cf.X) + Math.Abs(_mouse.Y - cf.Y) < Duplicar.UmbralArrastre) return;
+                _copyFrom = null;
+                _dragging = AddCopy(_dragging, 0);
+                Selected = _dragging;
+                Hint?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+            }
             var p = Snap(_mouse + _dragOffset);
             if (_dragging is HydraulicNode n) { n.X = p.X; n.Y = p.Y; }
             else if (_dragging is Sensor s) { s.X = p.X; s.Y = p.Y; }
@@ -447,6 +458,7 @@ public sealed class NetworkCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        _copyFrom = null;
         if (_dragging is not null) { _dragging = null; DesignChanged?.Invoke(this, EventArgs.Empty); InvalidateMeasure(); }
     }
 
@@ -548,6 +560,49 @@ public sealed class NetworkCanvas : Control
         }
         if (ReferenceEquals(_selected, element)) Selected = null;
         Changed(null);
+    }
+
+    // ---------------------------------------------------------------- Copiar y pegar
+    private const string ClipKey = "hidraulica";
+    private int _pasteCount;
+
+    public bool CanCopy => _selected is HydraulicNode or Sensor;
+    public bool CanPaste => !DesignLocked && Portapapeles.Tiene(ClipKey);
+
+    public void CopySelection()
+    {
+        if (!CanCopy) return;
+        Portapapeles.Poner(ClipKey, Duplicar.Clonar(_selected!));
+        _pasteCount = 0;
+        Hint?.Invoke(this, "Copiado. Pulsa Pegar (Ctrl+V) para poner otro igual al lado.");
+    }
+
+    public void Paste()
+    {
+        if (!CanPaste || Portapapeles.Ver(ClipKey) is not { } src) return;
+        _pasteCount++;
+        Changed(AddCopy(src, 40 * _pasteCount));
+    }
+
+    /// <summary>Añade una copia (sin tuberías: se conectan después) con el siguiente nombre libre.</summary>
+    private object AddCopy(object item, double offset)
+    {
+        static string Prefix(string id) => System.Text.RegularExpressions.Regex.Replace(id, "[0-9]+$", "") is { Length: > 0 } p ? p : "N";
+        switch (Duplicar.Clonar(item))
+        {
+            case HydraulicNode n:
+                n.Id = _net.NextId(Prefix(n.Id));
+                n.X += offset; n.Y += offset;
+                _net.Nodes.Add(n);
+                return n;
+            case Sensor sn:
+                sn.Id = _net.NextId(Prefix(sn.Id));
+                sn.X += offset; sn.Y += offset;
+                _net.Sensors.Add(sn);
+                return sn;
+            default:
+                return item;
+        }
     }
 
     private void Changed(object? select)

@@ -45,6 +45,7 @@ public sealed partial class SchematicCanvas : Control
     private Point? _panStart;
     private Vector _panOrigin;
     private bool _dragging;
+    private bool _copyOnDrag; // Ctrl + arrastrar: se arrastra una copia y el original se queda
     private Vec2 _dragStart;
     private Vec2 _dragOrigin;
     private readonly List<(Wire Wire, bool IsA)> _rubber = [];
@@ -347,12 +348,13 @@ public sealed partial class SchematicCanvas : Control
             case SchematicTool.Select when point.Properties.IsLeftButtonPressed:
                 var hit = HitTest(world);
                 Select(hit);
+                _copyOnDrag = hit is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 if (hit is PlacedSymbol s)
                 {
                     _dragging = true;
                     _dragStart = snapped;
                     _dragOrigin = s.Position;
-                    CollectRubber(s);
+                    if (_copyOnDrag) _rubber.Clear(); else CollectRubber(s);
                     Checkpoint();
                     e.Pointer.Capture(this);
                 }
@@ -387,6 +389,26 @@ public sealed partial class SchematicCanvas : Control
         else if (_dragging)
         {
             var delta = _mouseWorld - _dragStart;
+            if (_copyOnDrag && (delta.X != 0 || delta.Y != 0))
+            {
+                _copyOnDrag = false;
+                if (Selected is PlacedSymbol orig)
+                {
+                    var copy = orig.Clone();
+                    copy.Id = Guid.NewGuid();
+                    if (copy.Symbol is { } def)
+                        copy.Reference = def.IsPower ? _doc.NextReference("#PWR") : _doc.NextReference(def.Reference);
+                    _doc.Symbols.Add(copy);
+                    Select(copy);
+                }
+                else if (Selected is NetLabel origLabel)
+                {
+                    var copy = new NetLabel { Name = origLabel.Name, Position = origLabel.Position };
+                    _doc.Labels.Add(copy);
+                    Select(copy);
+                }
+                Status?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+            }
             if (Selected is PlacedSymbol s)
             {
                 var newPos = _dragOrigin + delta;
@@ -406,6 +428,7 @@ public sealed partial class SchematicCanvas : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        _copyOnDrag = false;
         if (_dragging)
         {
             _dragging = false;

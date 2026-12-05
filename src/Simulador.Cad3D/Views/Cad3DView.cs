@@ -221,6 +221,9 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         yield return new MenuCommand("Importar STEP…", Safe(ImportStepAsync)) { ToolTip = "Añade un modelo STEP a la pieza seleccionada (p. ej. modelos 3D de KiCad)" };
         yield return new MenuCommand("Importar escaneo 3D…", Safe(ImportScanAsync)) { ToolTip = "Pieza escaneada con el móvil (LiDAR o fotos): OBJ, STL, PLY, GLB o USDZ, en metros o en mm" };
         yield return new MenuCommand("Guardar como aparato de tablero…", Safe(SaveAsDeviceAsync)) { ToolTip = "Guarda la pieza seleccionada en la librería de Tableros eléctricos" };
+        yield return new MenuCommand("Cortar", CutSelection) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => CanCopy };
+        yield return new MenuCommand("Copiar", CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => CanCopy };
+        yield return new MenuCommand("Pegar", Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _clip is not null };
         yield return new MenuCommand("Encuadrar", _viewport.FitAll) { Menu = MenuNames.View };
         yield return new MenuCommand("Vista isométrica", () => _viewport.SetView(-55, 30)) { Menu = MenuNames.View, SeparatorBefore = true };
         yield return new MenuCommand("Vista de frente", () => _viewport.SetView(-90, 0)) { Menu = MenuNames.View };
@@ -338,6 +341,50 @@ internal sealed class Cad3DView : DockPanel, IMenuSource
         RefreshLists();
         _features.SelectedIndex = p.Features.IndexOf(copy);
         ScheduleRebuild();
+    }
+
+    // ---------- Copiar y pegar: la operación seleccionada (caja, cilindro…) o, si no hay, la pieza entera ----------
+    private static object? _clip;
+
+    private bool CanCopy => CurrentFeature is not null || CurrentPart is not null;
+
+    private void CopySelection()
+    {
+        if (CurrentFeature is { } f) _clip = f is ExtrudeFeature ex ? ex.Clone() : f.Clone();
+        else if (CurrentPart is { } p) _clip = p.DeepClone();
+        else return;
+        _host.SetStatus(_clip is Part ? "Pieza copiada. Pegar (Ctrl+V) añade otra igual." : "Operación copiada. Pegar (Ctrl+V) la añade a la pieza seleccionada, un poco desplazada.");
+    }
+
+    private void Paste()
+    {
+        switch (_clip)
+        {
+            case Feature f:
+                var copy = f is ExtrudeFeature ex ? ex.Clone() : f.Clone();
+                copy.Position += new Vec3(5, 5, 0);
+                _clip = f is ExtrudeFeature ex2 ? ex2.Clone() : f.Clone();
+                ((Feature)_clip).Position = copy.Position; // el siguiente pegado sale 5 mm más allá
+                AddFeature(copy);
+                break;
+            case Part p:
+                var part = p.DeepClone();
+                part.Name = p.Name + " (copia)";
+                _doc.Parts.Add(part);
+                RefreshLists();
+                _parts.SelectedIndex = _doc.Parts.Count - 1;
+                OnPartSelected();
+                ScheduleRebuild();
+                break;
+        }
+    }
+
+    private void CutSelection()
+    {
+        if (!CanCopy) return;
+        bool feature = CurrentFeature is not null;
+        CopySelection();
+        if (feature) DeleteFeature(); else DeletePart();
     }
 
     private void DeleteFeature()

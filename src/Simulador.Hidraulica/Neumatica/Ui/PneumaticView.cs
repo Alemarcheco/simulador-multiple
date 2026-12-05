@@ -342,6 +342,10 @@ public sealed class PneumaticView : UserControl, IMenuSource
             _messages.Text = c.Description;
         }) { ToolTip = sample.Summary })) with { SeparatorBefore = true };
         yield return new MenuCommand("Lista de materiales…", () => _ = ExportBom()) { SeparatorBefore = true };
+        yield return new MenuCommand("Cortar", () => { _canvas.CopySelection(); _canvas.DeleteSelected(); }) { Quick = QuickAction.Cut, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy && _canvas.CanEdit };
+        yield return new MenuCommand("Copiar", _canvas.CopySelection) { Quick = QuickAction.Copy, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanCopy };
+        yield return new MenuCommand("Pegar", _canvas.Paste) { Quick = QuickAction.Paste, Menu = MenuNames.Edit, IsEnabled = () => _canvas.CanPaste };
+        yield return new MenuCommand("Borrar", _canvas.DeleteSelected) { Quick = QuickAction.Delete, Menu = MenuNames.Edit, IsEnabled = () => _canvas.Selected is not null && _canvas.CanEdit };
         yield return new MenuCommand("Comprobar circuito", Check) { Menu = MenuNames.Tools };
     }
 

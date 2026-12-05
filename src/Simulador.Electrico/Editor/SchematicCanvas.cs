@@ -33,6 +33,7 @@ internal sealed class SchematicCanvas : Control
     private PlacedElement? _drag;
     private (double dx, double dy) _dragOffset;
     private bool _dragMoved;
+    private bool _copyOnDrag; // Ctrl + arrastrar: se arrastra una copia y el original se queda
     private Guid? _simPressed;
     private string? _placing;
     private double _zoom = 1;
@@ -612,7 +613,21 @@ internal sealed class SchematicCanvas : Control
             var (gx, gy) = ToGrid(_mouse);
             var nx = (int)Math.Round(gx - _dragOffset.dx);
             var ny = (int)Math.Round(gy - _dragOffset.dy);
-            if (nx != _drag.X || ny != _drag.Y) { _drag.X = nx; _drag.Y = ny; _dragMoved = true; }
+            if (nx != _drag.X || ny != _drag.Y)
+            {
+                if (_copyOnDrag)
+                {
+                    _copyOnDrag = false;
+                    var copy = CloneElement(_drag);
+                    copy.Id = Guid.NewGuid();
+                    if (_catalog.TryGet(copy.Type, out var type)) copy.Tag = SuggestTag(type);
+                    Schematic.Elements.Add(copy);
+                    SelectElement(copy);
+                    _drag = copy;
+                    Hint?.Invoke("Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+                }
+                _drag.X = nx; _drag.Y = ny; _dragMoved = true;
+            }
         }
         InvalidateVisual();
     }
@@ -701,6 +716,7 @@ internal sealed class SchematicCanvas : Control
             _drag = hit;
             _dragOffset = (gx - hit.X, gy - hit.Y);
             _dragMoved = false;
+            _copyOnDrag = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             e.Pointer.Capture(this);
             return;
         }
@@ -731,6 +747,7 @@ internal sealed class SchematicCanvas : Control
         }
         if (_drag is not null && _dragMoved) Modified?.Invoke();
         _drag = null;
+        _copyOnDrag = false;
         e.Pointer.Capture(null);
     }
 

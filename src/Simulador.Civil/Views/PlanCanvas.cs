@@ -65,6 +65,71 @@ public sealed partial class PlanCanvas : Control
     /// <summary>Pide al usuario un nombre y uso para la habitación en un punto.</summary>
     public Func<Point2, Task<(string Name, string Use)?>>? AskSpaceName { get; set; }
 
+    // ---------------------------------------------------------------- copiar, pegar y Ctrl + arrastrar
+    private static object? _clip;
+    private int _pasteCount;
+    private bool _pointerInside;
+    // Ctrl + arrastrar: original, punto donde se pulsó y Id de la copia (cuando ya se ha creado).
+    private (object Original, Point2 From, Point ScreenFrom, string? CopyId)? _copyDrag;
+
+    public bool CanCopy => Simulation is null && _doc.CanCopy(SelectedId);
+    public bool CanPaste => Simulation is null && _clip is not null;
+
+    public void CopySelection()
+    {
+        if (!CanCopy) return;
+        _clip = _doc.Find(SelectedId);
+        _pasteCount = 0;
+        Status?.Invoke(this, "Copiado. Pegar (Ctrl+V) lo pone donde esté el ratón (o al lado del original). Funciona también en otra planta.");
+    }
+
+    /// <summary>Pega donde está el ratón si está sobre el plano; si no, un poco desplazado del original.</summary>
+    public void Paste()
+    {
+        if (!CanPaste || _clip is not { } item) return;
+        var anchor = Anchor(item);
+        Point2 offset;
+        if (_pointerInside && _cursor is { } c) offset = c - anchor;
+        else { _pasteCount++; offset = new Point2(0.5 * _pasteCount, -0.5 * _pasteCount); }
+        string? id = null;
+        _doc.Edit(ed => id = ed.AddCopy(item, offset, LevelId));
+        if (id is null)
+        {
+            _doc.Undo(); // nada que deshacer: quita el punto vacío
+            Status?.Invoke(this, "No se puede pegar aquí: los elementos de pared necesitan un muro cerca.");
+            return;
+        }
+        Select(id);
+    }
+
+    public bool CanDelete => Simulation is null && SelectedId is { } id && !id.Contains("-R");
+
+    public void DeleteSelection()
+    {
+        if (!CanDelete) return;
+        var id = SelectedId!;
+        _doc.Edit(ed => ed.Delete(id));
+        Select(null);
+    }
+
+    public void CutSelection()
+    {
+        if (!CanCopy) return;
+        CopySelection();
+        DeleteSelection();
+    }
+
+    /// <summary>Punto de referencia de un elemento (centro o arranque), el que se lleva al ratón al pegar.</summary>
+    private static Point2 Anchor(object item) => item switch
+    {
+        PlacedFixture f => f.Position.Xy,
+        Column c => c.Center,
+        Beam b => (b.Start + b.End) * 0.5,
+        Wall w => (w.Start + w.End) * 0.5,
+        Stair st => st.Start,
+        _ => new Point2(0, 0),
+    };
+
     public void Select(string? id)
     {
         SelectedId = id;
@@ -549,6 +614,11 @@ public sealed partial class PlanCanvas : Control
                 var hit = HitTest(raw);
                 Select(hit);
                 if (hit is null) StartPan(e, pos); // zona vacía: arrastrando se mueve la vista
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && _doc.Find(SelectedId) is { } original)
+                {
+                    _copyDrag = (original, raw, pos, null);
+                    e.Pointer.Capture(this);
+                }
                 break;
             }
 
@@ -636,6 +706,24 @@ public sealed partial class PlanCanvas : Control
             _panStart = pos;
         }
         var world = ToWorld(pos);
+        if (_copyDrag is { } cd)
+        {
+            if (cd.CopyId is null && Math.Abs(pos.X - cd.ScreenFrom.X) + Math.Abs(pos.Y - cd.ScreenFrom.Y) < Simulador.Core.Editing.Duplicar.UmbralArrastre) return;
+            var delta = Snap(world, null) - Snap(cd.From, null);
+            if (cd.CopyId is null)
+            {
+                string? id = null;
+                _doc.Edit(ed => id = ed.AddCopy(cd.Original, delta, LevelId));
+                if (id is null) { _doc.Undo(); _copyDrag = null; return; }
+                _copyDrag = cd with { CopyId = id };
+                SelectedId = id;
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else _doc.EditLive(ed => ed.MoveCopy(cd.CopyId, cd.Original, delta));
+            Status?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+            InvalidateVisual();
+            return;
+        }
         _cursor = Tool is PlanTool.CalibrateUnderlay or PlanTool.MoveUnderlay or PlanTool.RotateUnderlay
             ? SnapToUnderlay(world, 8 / _scale) ?? world
             : Snap(world, _drawStart);
@@ -643,9 +731,26 @@ public sealed partial class PlanCanvas : Control
         InvalidateVisual();
     }
 
+    protected override void OnPointerEntered(PointerEventArgs e)
+    {
+        base.OnPointerEntered(e);
+        _pointerInside = true;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointerInside = false;
+    }
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_copyDrag is not null)
+        {
+            _copyDrag = null;
+            e.Pointer.Capture(null);
+        }
         if (_panStart is not null)
         {
             _panStart = null;

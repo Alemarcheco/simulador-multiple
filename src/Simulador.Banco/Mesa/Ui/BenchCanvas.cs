@@ -502,7 +502,11 @@ public sealed class BenchCanvas : Control
                 _drag = Drag.Press; _pressedPart = hit.Id;
                 PartPressed?.Invoke(this, (hit.Id, true));
             }
-            else _drag = Drag.Move;
+            else
+            {
+                _drag = Drag.Move;
+                _copyOnDrag = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            }
             _partStart = new Point(hit.X, hit.Y);
             e.Pointer.Capture(this);
             return;
@@ -535,6 +539,17 @@ public sealed class BenchCanvas : Control
                 _pan = _panStart + (pos - _dragStart);
                 break;
             case Drag.Move when Selected is not null:
+                if (_copyOnDrag)
+                {
+                    if (Math.Abs(world.X - _dragWorld.X) + Math.Abs(world.Y - _dragWorld.Y) < Grid / 2) break;
+                    _copyOnDrag = false;
+                    var copy = ClonePart(Selected);
+                    var prefix = System.Text.RegularExpressions.Regex.Replace(copy.Id, "[0-9]+$", "");
+                    copy.Id = _project.NextId(prefix.Length > 0 ? prefix : "P");
+                    _project.Parts.Add(copy);
+                    Select(copy);
+                    Message?.Invoke(this, "Copia: suelta donde quieras dejarla. El original se queda en su sitio.");
+                }
                 Selected.X = Snap(_partStart.X + world.X - _dragWorld.X);
                 Selected.Y = Snap(_partStart.Y + world.Y - _dragWorld.Y);
                 break;
@@ -622,6 +637,7 @@ public sealed class BenchCanvas : Control
 
     // ---------------------------------------------------------------- Copiar y pegar
     private static BenchPart? _clip;
+    private bool _copyOnDrag; // Ctrl + arrastrar: se arrastra una copia y el original se queda
     private int _pasteCount;
 
     public bool CanCopy => Selected is not null;
