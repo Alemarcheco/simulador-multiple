@@ -141,6 +141,19 @@ Cada lista tiene `📋 Copiar para Excel` y `💾 Guardar CSV…`. En **Archivo 
 <!-- palabras: materiales, bom, presupuesto, referencias, cantidad, pedido, compra -->
 Agrupa los aparatos iguales en una línea con sus designaciones, y añade lo que se olvida: placa de montaje, metros de carril y de canaleta, bornes por sección, tapas y topes finales, metros de conductor por calibre y color (+10 % de recortes), los **terminales o punteras de cada calibre** (con las dobles donde van dos hilos), marcadores, mangueras y prensaestopas. Escribe la **referencia del fabricante** en Propiedades de cada aparato y aparecerá en su columna. Debajo, la tabla **Cable por calibre** suma los metros de cada calibre (todos los colores juntos) para pedir bobinas, y dice si el calibre lo fijaste tú o sale del esquema.
 
+## Plano de taller (PDF y DXF)
+<!-- palabras: plano de taller, taladros, recortes, taladrado de puerta, cotas, acotado, pdf, dxf, autocad, mecanizado, corte de carril, corte de canaleta -->
+**Archivo › Plano de taller (PDF y DXF)…** prepara las hojas A3 que se llevan al taller, con marco y cajetín:
+
+- **Envolvente**: alzado, perfil y planta con las medidas generales.
+- **Placa de montaje**: carriles y canaletas con su largo de corte y su posición, y el centro de los aparatos que van atornillados directamente a la placa.
+- **Puerta** (y puerta trasera en doble frente): cada taladro y recorte con su medida y la posición de su centro, medida desde la esquina superior izquierda de la puerta vista desde fuera.
+- **Techo, suelo y laterales**: los taladros de prensaestopas (según su rosca, M20 → Ø20,5) y los recortes de ventiladores y rejillas.
+
+Las medidas de recorte son las habituales de cada tipo: Ø22,5 para pulsadores, selectores y pilotos de 22 mm, 68×68 para instrumentos de 72×72 y 92×92 para los de 96×96. Las que llevan **\*** (ventiladores, pantallas, controladores…) son aproximadas: confírmalas en la ficha del fabricante.
+
+**Guardar PDF…** guarda todas las hojas para imprimir. **Guardar DXF…** las guarda en un DXF en milímetros, una hoja al lado de otra, con capas separadas (contorno, taladros, cotas, texto…) para abrirlo en un programa de CAD o en la máquina de corte.
+
 ## Comprobaciones y temperatura
 <!-- contexto: Comprobaciones -->
 <!-- palabras: comprobaciones, errores, avisos, temperatura, calor, ventilador, ventilacion, reserva, llenado, solape, fondo -->
